@@ -1,14 +1,15 @@
 import { useState } from 'react'
 
-import { errorText, type Token } from '@/api'
+import { errorLine, type Token } from '@/api'
 import { formatDateTime } from '@/format'
+import { userName, useUsers } from '@/pages/users/queries'
 import { Button, Loading } from '@/ui/Button'
 import { Card, ErrorAlert, Tag } from '@/ui/Card'
 import { ConfirmButton } from '@/ui/overlays'
 import { toast } from '@/ui/toast'
 
 import { IssueTokenModal } from './IssueTokenModal'
-import { useRevokeToken, userName, useTokens, useUsers } from './queries'
+import { useRevokeToken, useTokens } from './queries'
 import { tokenStatus } from './status'
 
 export default function TokensPage() {
@@ -97,7 +98,7 @@ function TokenRow({ token, issuer, now }: { token: Token; issuer?: string; now: 
             onConfirm={() =>
               revoke.mutate(token.id, {
                 onSuccess: () => toast.success(`Токен «${token.name}» отозван`),
-                onError: (err) => toast.error(errorText(err)),
+                onError: (err) => toast.error(errorLine(err)),
               })
             }
           >

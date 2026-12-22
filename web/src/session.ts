@@ -26,7 +26,7 @@ export function useMe() {
  * Профиль обнуляется, а не удаляется: на него подписано приложение, и после удаления подписка
  * осталась бы на старом запросе — экран входа не показался бы.
  */
-function forget(qc: QueryClient) {
+export function forget(qc: QueryClient) {
   qc.setQueryData(meKey, null)
   qc.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] })
 }

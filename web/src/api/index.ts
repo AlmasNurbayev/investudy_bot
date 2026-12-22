@@ -8,6 +8,8 @@ type Schemas = components['schemas']
 export type Me = Schemas['Me']
 export type Role = Schemas['Role']
 export type User = Schemas['User']
+export type UserCreate = Schemas['UserCreate']
+export type UserUpdate = Schemas['UserUpdate']
 export type Token = Schemas['Token']
 export type TokenCreate = Schemas['TokenCreate']
 export type TokenIssued = Schemas['TokenIssued']
@@ -64,4 +66,10 @@ export async function unwrap<T>(request: Promise<FetchResult<T>>): Promise<T> {
 
 export function errorText(err: unknown): string {
   return err instanceof ApiError ? err.message : 'Что-то пошло не так, обновите страницу'
+}
+
+/** Ошибка одной строкой, вместе с нарушениями проверки, — для всплывающих уведомлений. */
+export function errorLine(err: unknown): string {
+  const problems = err instanceof ApiError ? err.problems : []
+  return [errorText(err), problems.join('; ')].filter(Boolean).join(': ')
 }

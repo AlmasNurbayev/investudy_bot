@@ -426,7 +426,8 @@ type User struct {
 	Id          int64      `json:"id"`
 	IsAdmin     bool       `json:"is_admin"`
 
-	// LastSeenAt Последний запрос на сайте; null — не входил.
+	// LastSeenAt Последний запрос на сайте по живым сессиям; null — не входил либо
+	// сессии погашены выходом, сменой пароля или блокировкой.
 	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
 	Login      *string    `json:"login,omitempty"`
 	Role       Role       `json:"role"`

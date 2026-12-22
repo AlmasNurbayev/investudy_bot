@@ -323,6 +323,40 @@ html:has(.ui-modal-overlay) * {
   outline: none;
 }
 
+/* --- Флажок --- */
+.ui-checkbox {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--inv-space-sm);
+  cursor: pointer;
+}
+
+.ui-checkbox__box {
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--inv-color-border);
+  border-radius: var(--inv-radius-sm);
+  background: var(--inv-color-surface);
+}
+
+.ui-checkbox[data-selected] .ui-checkbox__box {
+  border-color: var(--inv-color-primary);
+  background: var(--inv-color-primary);
+  box-shadow: inset 0 0 0 3px var(--inv-color-surface);
+}
+
+.ui-checkbox[data-focus-visible] .ui-checkbox__box {
+  outline: 2px solid var(--inv-color-primary);
+  outline-offset: 2px;
+}
+
+.ui-checkbox[data-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* --- Выбор из списка --- */
 .ui-select__button {
   display: flex;
@@ -389,7 +423,7 @@ html:has(.ui-modal-overlay) * {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 10vh var(--inv-space-md) var(--inv-space-md);
+  padding: 5vh var(--inv-space-md) var(--inv-space-md);
   background: rgb(0 0 0 / 0.35);
   overflow: auto;
 }
@@ -461,7 +495,7 @@ html:has(.ui-modal-overlay) * {
 
 .ui-table th,
 .ui-table td {
-  padding: var(--inv-space-sm) var(--inv-space-md);
+  padding: var(--inv-space-sm);
   border-bottom: 1px solid var(--inv-color-border);
   text-align: left;
   vertical-align: top;
@@ -476,6 +510,11 @@ html:has(.ui-modal-overlay) * {
 
 .ui-table__actions {
   text-align: right;
+  white-space: nowrap;
+}
+
+.ui-table__actions .ui-button + .ui-button {
+  margin-left: var(--inv-space-sm);
 }
 
 .ui-table__empty {
@@ -486,8 +525,9 @@ html:has(.ui-modal-overlay) * {
 
 /* --- Уведомления --- */
 .ui-toasts {
+  /* Снизу: справа вверху — кнопки страницы и строк таблицы. */
   position: fixed;
-  top: var(--inv-space-md);
+  bottom: var(--inv-space-md);
   right: var(--inv-space-md);
   z-index: 200;
   display: flex;

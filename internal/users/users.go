@@ -93,12 +93,17 @@ func (s *Service) Create(ctx context.Context, in model.UserInput, password strin
 func (s *Service) Update(ctx context.Context, actor model.User, id int64, in model.UserInput) (model.User, error) {
 	in = normalize(in)
 
-	if problems := Validate(in); len(problems) > 0 {
-		return model.User{}, ValidationError{Problems: problems}
-	}
-
 	err := s.store.UpdateUser(ctx, id, in, func(before model.User, admins []int64) error {
-		if problems := Guard(actor.ID, before, in, admins); len(problems) > 0 {
+		problems := Guard(actor.ID, before, in, admins)
+
+		// Заблокировать можно и того, чья роль сама по себе негодна (viewer из
+		// старой таблицы бота): иначе ради блокировки пришлось бы сперва открыть
+		// ему доступ. Снять блокировку с такой ролью уже нельзя.
+		if !in.Blocked || in.Role != before.Role {
+			problems = append(problems, Validate(in)...)
+		}
+
+		if len(problems) > 0 {
 			return ValidationError{Problems: problems}
 		}
 

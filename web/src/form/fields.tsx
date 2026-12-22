@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import {
   Button as AriaButton,
+  Checkbox,
   FieldError,
   Group,
   Input,
@@ -128,5 +129,20 @@ export function SelectField<T extends FieldValues>({ control, name, label, hint,
         </ListBox>
       </Popover>
     </Select>
+  )
+}
+
+export function CheckboxField<T extends FieldValues>({ control, name, label, hint, disabled }: Omit<FieldProps<T>, 'required'> & {
+  disabled?: boolean
+}) {
+  const { field } = useController({ control, name })
+  return (
+    <div className="ui-field">
+      <Checkbox className="ui-checkbox" name={field.name} isSelected={!!field.value} onChange={field.onChange} onBlur={field.onBlur} isDisabled={disabled}>
+        <span className="ui-checkbox__box" aria-hidden="true" />
+        {label}
+      </Checkbox>
+      {hint && <div className="ui-field__hint">{hint}</div>}
+    </div>
   )
 }

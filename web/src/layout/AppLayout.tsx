@@ -20,6 +20,7 @@ export function AppLayout({ me, children }: { me: Me; children: ReactNode }) {
               <h2 id="nav-admin" className="ui-nav__title">
                 Администрирование
               </h2>
+              <NavLink href="/admin/users">Пользователи</NavLink>
               <NavLink href="/admin/tokens">Токены</NavLink>
             </section>
           )}

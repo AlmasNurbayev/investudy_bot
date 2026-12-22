@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import type { TokenIssued, User } from '@/api'
 import { SelectField, TextField } from '@/form/fields'
 import { endOfDay, today } from '@/format'
+import { userName } from '@/pages/users/queries'
 import { roleTitle } from '@/roles'
 import { Button } from '@/ui/Button'
 import { Alert, ErrorAlert } from '@/ui/Card'
@@ -11,7 +12,7 @@ import { CopyButton } from '@/ui/CopyButton'
 import { Modal } from '@/ui/overlays'
 import { z } from '@/zod'
 
-import { useIssueToken, userName } from './queries'
+import { useIssueToken } from './queries'
 
 const schema = z.object({
   name: z.string().trim().min(1, 'Укажите, для какого сервиса токен').max(100, 'Не длиннее 100 символов'),

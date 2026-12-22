@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form'
 
 import { api, unwrap } from '@/api'
 import { TextField } from '@/form/fields'
-import { meKey } from '@/session'
+import { forget, meKey } from '@/session'
 import { Button } from '@/ui/Button'
 import { Card, ErrorAlert } from '@/ui/Card'
 import { z } from '@/zod'
@@ -23,7 +23,11 @@ export function LoginPage() {
   })
   const login = useMutation({
     mutationFn: (body: LoginForm) => unwrap(api.POST('/api/auth/login', { body })),
-    onSuccess: (me) => qc.setQueryData(meKey, me),
+    onSuccess: (me) => {
+      // Сессия могла кончиться сама, без выхода, — данные прошлого пользователя тогда ещё в кеше.
+      forget(qc)
+      qc.setQueryData(meKey, me)
+    },
   })
 
   return (

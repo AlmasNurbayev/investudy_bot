@@ -570,6 +570,35 @@ func TestAdminOnly(t *testing.T) {
 	}
 }
 
+// Пользователя бота с ролью из старой таблицы можно заблокировать, не выдавая
+// ему сперва действующую роль, а разблокировать без неё — нельзя.
+func TestBlockUserWithUnknownRole(t *testing.T) {
+	e := setup(t)
+	e.user("cfo", access.CFO, 0, true)
+	cookie := e.login("cfo")
+
+	var id int64
+	if err := e.pool.QueryRow(context.Background(),
+		`INSERT INTO users (telegram_id, role) VALUES (555, 'viewer') RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+
+	tg := int64(555)
+	put := func(in oas.UserUpdate) int {
+		return e.do(http.MethodPut, "/api/admin/users/"+itoa(id), cookie, in).StatusCode
+	}
+
+	if code := put(oas.UserUpdate{TelegramId: &tg, Role: "viewer", Blocked: true}); code != http.StatusOK {
+		t.Errorf("блокировка: %d", code)
+	}
+	if code := put(oas.UserUpdate{TelegramId: &tg, Role: "viewer"}); code != http.StatusBadRequest {
+		t.Errorf("разблокировка без роли: %d, ждали 400", code)
+	}
+	if code := put(oas.UserUpdate{TelegramId: &tg, Role: "boss", Blocked: true}); code != http.StatusBadRequest {
+		t.Errorf("блокировка с новой неизвестной ролью: %d, ждали 400", code)
+	}
+}
+
 // Заведение, проверки, конфликт, блокировка с мгновенным отзывом сессий,
 // смена пароля, защита последнего администратора.
 func TestAdminUsers(t *testing.T) {

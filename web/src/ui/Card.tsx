@@ -19,10 +19,16 @@ export function Card({ title, extra, children }: { title?: ReactNode; extra?: Re
 
 type Tone = 'error' | 'warning' | 'info' | 'success'
 
+/** В длинной форме ошибка появляется ниже края окна, и отправка выглядела бы безответной. */
+function reveal(el: HTMLElement | null) {
+  // В jsdom прокрутки нет.
+  el?.scrollIntoView?.({ block: 'nearest' })
+}
+
 /** Сообщение в потоке страницы. Ошибка объявляется экранным дикторам сразу (role="alert"). */
 export function Alert({ tone, title, children }: { tone: Tone; title: ReactNode; children?: ReactNode }) {
   return (
-    <div className={`ui-alert ui-alert--${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
+    <div ref={tone === 'error' ? reveal : undefined} className={`ui-alert ui-alert--${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
       <div className="ui-alert__title">{title}</div>
       {children && <div className="ui-alert__body">{children}</div>}
     </div>
