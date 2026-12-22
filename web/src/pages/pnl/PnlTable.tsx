@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import type { PnlLine, PnlNode, PnlReport } from '@/api'
 import { formatMoney, formatMoneyShort, isZero } from '@/money'
@@ -6,14 +6,22 @@ import { Button } from '@/ui/Button'
 import { Select } from '@/ui/Select'
 
 import { isUnfinished, periodsOfYear, periodTitle, yearChoices, type Columns } from './periods'
+import type { TransactionQuery } from './queries'
+import { TransactionsModal, type Cell } from './TransactionsModal'
 
 interface Row {
   /** Путь до строки: по нему она остаётся раскрытой при смене колонок и среза. */
   id: string
   name: string
+  /** Названия от раздела до этой строки. */
+  path: string[]
+  /** Отбор проводок, из которых сложилась строка. */
+  filter: Filter
   values: string[]
   children: Row[]
 }
+
+type Filter = Pick<TransactionQuery, 'line' | 'item' | 'division' | 'sub_item'>
 
 export function PnlTable({ report, columns, today, loading, onColumnsChange }: {
   report: PnlReport
@@ -23,6 +31,7 @@ export function PnlTable({ report, columns, today, loading, onColumnsChange }: {
   onColumnsChange: (keys: string[]) => void
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const [cell, setCell] = useState<Cell | null>(null)
 
   // Свежие периоды справа: если все не влезли, видны должны быть они. Смена одной колонки
   // таблицу не двигает — человек смотрит на неё.
@@ -48,8 +57,16 @@ export function PnlTable({ report, columns, today, loading, onColumnsChange }: {
 
   // Сумма ищется по ключу колонки: пока грузится новая, остальные показывают свои цифры, а не чужие.
   const positions = columns.keys.map((key) => report.columns.findIndex((c) => c.key === key))
-  const cells = (values: string[]) =>
-    positions.map((p, i) => <Amount key={columns.keys[i]} value={p < 0 ? undefined : values[p]} />)
+  const cells = ({ path, filter, values }: Pick<Row, 'path' | 'filter' | 'values'>) =>
+    positions.map((p, i) => {
+      const key = columns.keys[i]!
+      const column = report.columns[p]
+      const amount = values[p]
+      if (!column || amount === undefined) return <LoadingAmount key={key} />
+      const { from, to } = column
+      const details = { path, period: periodTitle(columns.grain, key), amount, query: { ...filter, from, to, snapshot: report.snapshot.id } }
+      return <Amount key={key} value={amount} onOpen={() => setCell(details)} />
+    })
 
   const renderRows = (row: Row, level: number, code?: string, total?: boolean): ReactNode[] => {
     const isOpen = open.has(row.id)
@@ -69,7 +86,7 @@ export function PnlTable({ report, columns, today, loading, onColumnsChange }: {
             )}
           </span>
         </th>
-        {cells(row.values)}
+        {cells(row)}
       </tr>,
       ...(isOpen ? row.children.flatMap((child) => renderRows(child, level + 1)) : []),
     ]
@@ -108,14 +125,15 @@ export function PnlTable({ report, columns, today, loading, onColumnsChange }: {
             {unmapped.map((u) => (
               <tr key={u.item} className="pnl-row pnl-row--1">
                 <th scope="row">
-                  <span className="pnl-name">{u.item || 'Проводки без статьи'}</span>
+                  <span className="pnl-name">{u.item || noItem}</span>
                 </th>
-                {cells(u.values)}
+                {cells({ path: [u.item || noItem], filter: { item: u.item_ids }, values: u.values })}
               </tr>
             ))}
           </tbody>
         )}
       </table>
+      {cell && <TransactionsModal cell={cell} onClose={() => setCell(null)} />}
     </div>
   )
 }
@@ -129,14 +147,44 @@ function RowName({ code, name }: { code?: string; name: string }) {
   )
 }
 
-/** undefined — сумма этой колонки ещё грузится. */
-function Amount({ value }: { value: string | undefined }) {
-  if (value === undefined) return <td className="pnl-amount pnl-amount--zero">…</td>
+function LoadingAmount() {
+  return <td className="pnl-amount pnl-amount--zero">…</td>
+}
+
+/**
+ * Сумма остаётся обычным текстом ячейки, а не кнопкой: таблицу копируют в Excel. С клавиатуры
+ * ходят стрелками от щёлкнутой ячейки, Enter открывает проводки.
+ */
+function Amount({ value, onOpen }: { value: string; onOpen: () => void }) {
   return (
-    <td className={isZero(value) ? 'pnl-amount pnl-amount--zero' : 'pnl-amount'} title={formatMoney(value)}>
+    <td
+      className={isZero(value) ? 'pnl-amount pnl-amount--zero' : 'pnl-amount'}
+      title={formatMoney(value)}
+      tabIndex={-1}
+      onDoubleClick={() => {
+        // Двойной клик заодно выделяет число.
+        getSelection()?.removeAllRanges()
+        onOpen()
+      }}
+      onKeyDown={(e) => (e.key === 'Enter' ? onOpen() : moveFocus(e))}
+    >
       {formatMoneyShort(value)}
     </td>
   )
+}
+
+function moveFocus(e: KeyboardEvent<HTMLTableCellElement>) {
+  const { cellIndex, parentElement } = e.currentTarget
+  const row = parentElement as HTMLTableRowElement
+  const next = {
+    ArrowLeft: row.cells[cellIndex - 1],
+    ArrowRight: row.cells[cellIndex + 1],
+    ArrowUp: (row.previousElementSibling as HTMLTableRowElement | null)?.cells[cellIndex],
+    ArrowDown: (row.nextElementSibling as HTMLTableRowElement | null)?.cells[cellIndex],
+  }[e.key]
+  if (!next || next.tabIndex !== -1 || next.tagName !== 'TD') return
+  e.preventDefault()
+  next.focus()
 }
 
 /** Период колонки выбирается в её заголовке. Занятые другими колонками недоступны: повтор API отвергает. */
@@ -163,16 +211,27 @@ function ColumnSelect({ columns, position, today, onChange }: {
   )
 }
 
+const noItem = 'Проводки без статьи'
+
 const unnamed: Record<PnlNode['dim'], string> = { division: 'Без подразделения', sub_item: 'Без подстатьи' }
 
 function lineRow(line: PnlLine): Row {
-  return { id: line.code, name: line.title, values: line.values, children: childRows(line.code, line.children) }
+  const row: Row = { id: line.code, name: line.title, path: [line.title], filter: { line: line.code }, values: line.values, children: [] }
+  return { ...row, children: childRows(row, line.children) }
 }
 
-function childRows(parent: string, nodes: PnlNode[] | undefined): Row[] {
+function childRows(parent: Row, nodes: PnlNode[] | undefined): Row[] {
   return (nodes ?? []).map((n) => {
-    const id = `${parent}/${n.dim}:${n.id ?? ''}`
-    return { id, name: n.name || unnamed[n.dim], values: n.values, children: childRows(id, n.children) }
+    const name = n.name || unnamed[n.dim]
+    const row: Row = {
+      id: `${parent.id}/${n.dim}:${n.id ?? ''}`,
+      name,
+      path: [...parent.path, name],
+      filter: { ...parent.filter, [n.dim]: [n.id ?? 0] },
+      values: n.values,
+      children: [],
+    }
+    return { ...row, children: childRows(row, n.children) }
   })
 }
 

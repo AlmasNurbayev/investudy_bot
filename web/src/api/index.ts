@@ -18,6 +18,7 @@ export type SnapshotList = Schemas['SnapshotList']
 export type PnlReport = Schemas['PnlReport']
 export type PnlLine = Schemas['PnlLine']
 export type PnlNode = Schemas['PnlNode']
+export type Transaction = Schemas['Transaction']
 
 export const api = createClient<paths>({
   // Абсолютный адрес того же origin: Request вне браузера (тесты) не принимает относительный.

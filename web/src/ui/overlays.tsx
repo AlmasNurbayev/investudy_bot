@@ -5,11 +5,13 @@ import { Dialog, DialogTrigger, Heading, Modal as AriaModal, ModalOverlay, Popov
 
 import { Button } from './Button'
 
-export function Modal({ onClose, title, locked, children }: {
+export function Modal({ onClose, title, locked, wide, children }: {
   onClose: () => void
   title: string
   /** Закрыть можно только кнопкой внутри: ни Esc, ни щелчок мимо окна. */
   locked?: boolean
+  /** Окно под таблицу, почти во всю ширину экрана. */
+  wide?: boolean
   children: ReactNode
 }) {
   return (
@@ -20,7 +22,7 @@ export function Modal({ onClose, title, locked, children }: {
       isDismissable={!locked}
       isKeyboardDismissDisabled={locked}
     >
-      <AriaModal className="ui-modal">
+      <AriaModal className={wide ? 'ui-modal ui-modal--wide' : 'ui-modal'}>
         <Dialog className="ui-dialog">
           <Heading slot="title" className="ui-dialog__title">
             {title}

@@ -278,10 +278,25 @@ code {
 }
 
 /* Цифры одной ширины: разряды соседних строк стоят друг под другом. */
-.pnl-table .pnl-amount {
+.ui-table .pnl-amount {
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.pnl-table td.pnl-amount[tabindex] {
+  cursor: pointer;
+  /* Двойное касание открывает проводки, а не приближает страницу. */
+  touch-action: manipulation;
+}
+
+.pnl-table td.pnl-amount[tabindex]:hover {
+  background: color-mix(in srgb, var(--inv-color-primary) 8%, var(--inv-color-surface));
+}
+
+.pnl-table td.pnl-amount:focus {
+  outline: 2px solid var(--inv-color-primary);
+  outline-offset: -2px;
 }
 
 .pnl-amount--zero {
@@ -293,6 +308,36 @@ code {
   color: var(--inv-color-text-secondary);
   font-size: 12px;
   font-weight: 400;
+}
+
+/* Проводки ячейки: шапка окна и таблицы видны, прокручиваются строки. */
+.pnl-cell-summary {
+  margin-top: 0;
+}
+
+.pnl-transactions {
+  max-height: 60vh;
+  margin-bottom: var(--inv-space-md);
+}
+
+.pnl-transactions .ui-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.pnl-transactions th {
+  position: sticky;
+  top: 0;
+}
+
+.pnl-nowrap {
+  white-space: nowrap;
+}
+
+.pnl-text {
+  min-width: 140px;
+  max-width: 320px;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 800px) {

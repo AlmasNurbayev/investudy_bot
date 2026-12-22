@@ -1,6 +1,7 @@
 package pnl
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -267,5 +268,26 @@ func TestVisibleItems(t *testing.T) {
 
 	if _, err := s.VisibleItems(items, "99", false); err == nil {
 		t.Error("неизвестная граница не отвергнута")
+	}
+}
+
+// Статьи строки: у раздела — свои, у итога — всех разделов выше; строка за
+// границей доступа неотличима от несуществующей.
+func TestLineItems(t *testing.T) {
+	items := []Ref{{1, "Доходы"}, {2, "произв. расходы"}, {3, "админ. расходы"}, {4, "перевод"}, {5, "новая"}}
+
+	for _, c := range []struct{ code, last, want string }{
+		{"1.1", "", "[1]"}, {"1.3", "1", "[2]"}, {"1", "1", "[1 2]"}, {"2", "", "[3]"}, {"4", "", "[1 2 3]"},
+	} {
+		got, err := structure().LineItems(items, c.code, c.last)
+		if err != nil || fmt.Sprint(got) != c.want {
+			t.Errorf("строка %s до %q: %v %v, ждали %s", c.code, c.last, got, err, c.want)
+		}
+	}
+
+	for _, code := range []string{"2", "4", "99"} {
+		if _, err := structure().LineItems(items, code, "1"); !errors.Is(err, ErrNoLine) {
+			t.Errorf("строка %s за границей: %v", code, err)
+		}
 	}
 }

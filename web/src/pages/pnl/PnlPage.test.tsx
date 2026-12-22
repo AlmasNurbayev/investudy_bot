@@ -118,13 +118,62 @@ it('длина периода, год и число колонок', async () =>
   expect(await screen.findByRole('button', { name: /Янв 2026/ })).toBeTruthy()
 })
 
+it('двойной клик по сумме открывает её проводки', async () => {
+  const sent: string[] = []
+  const tx = (id: number, sum: string) => ({ id, period: '2026-02-01', date: '2026-02-17', sum_dash: sum, sender: `ИП ${id}`, item: { id: 3, name: 'произв. расходы' } })
+  const data = report(['2026-01', '2026-02'], { incomplete: true, unmapped: [{ item: 'новая', item_ids: [9], values: ['5.00', '6.00'] }] })
+  data.columns[1] = { key: '2026-02', title: 'Фев 2026', from: '2026-02-01', to: '2026-03-01' }
+  mockApi({
+    'GET /api/pnl': () => ({ status: 200, body: data }),
+    'GET /api/snapshots': () => ({ status: 200, body: { items: [] } }),
+    'GET /api/transactions': (req) => {
+      const { searchParams } = new URL(req.url)
+      sent.push(decodeURIComponent(searchParams.toString()))
+      const page = { snapshot: data.snapshot, from: '2026-02-01', to: '2026-03-01' }
+      return { status: 200, body: searchParams.has('cursor') ? { ...page, items: [tx(2, '-0.50')] } : { ...page, items: [tx(1, '-98.50')], next_cursor: 'next' } }
+    },
+  })
+  const user = userEvent.setup()
+  renderApp(<PnlPage />)
+
+  await user.click(await screen.findByRole('button', { name: 'Раскрыть всё' }))
+  await user.dblClick(row('аренда').getAllByRole('cell')[1]!)
+
+  const dialog = within(await screen.findByRole('dialog', { name: 'Расходы от основной деятельности → Школа → аренда' }))
+  expect(await dialog.findByText('ИП 1')).toBeTruthy()
+  expect(dialog.getByText('17.02.2026')).toBeTruthy()
+  expect(sent[0]).toBe('line=1.3&division=1&sub_item=7&from=2026-02-01&to=2026-03-01&snapshot=4&limit=500')
+
+  await user.click(dialog.getByRole('button', { name: 'Показать ещё' }))
+  expect(await dialog.findByText('ИП 2')).toBeTruthy()
+  expect(sent[1]).toMatch(/cursor=next$/)
+  expect(dialog.queryByRole('button', { name: 'Показать ещё' })).toBeNull()
+  await user.click(dialog.getByRole('button', { name: 'Закрыть' }))
+
+  // Незаполненное подразделение — отбор 0, у неразмеченной статьи — её id; Enter работает как двойной клик.
+  await user.dblClick(row('Без подразделения').getAllByRole('cell')[1]!)
+  await waitFor(() => expect(sent.at(-1)).toMatch(/^line=1\.3&division=0&from/))
+  await user.keyboard('{Escape}')
+  await user.click(row('новая').getAllByRole('cell')[0]!)
+  await user.keyboard('{ArrowRight}{Enter}')
+  await waitFor(() => expect(sent.at(-1)).toMatch(/^item=9&from=2026-02-01/))
+})
+
 it('неразмеченные статьи и пустая последняя загрузка видны', async () => {
-  mockReport({ incomplete: true, unmapped: [{ item: '', values: ['5.00', '6.00'] }], snapshot: { id: 4, taken_at: at, stale: true } })
+  mockReport({ incomplete: true, unmapped: [{ item: '', item_ids: [0], values: ['5.00', '6.00'] }], snapshot: { id: 4, taken_at: at, stale: true } })
   renderApp(<PnlPage />)
 
   expect(await screen.findByText('Отчёт неполный')).toBeTruthy()
   expect(screen.getByText('Показаны не самые свежие данные')).toBeTruthy()
   expect(amounts('Проводки без статьи')).toEqual(['5', '6'])
+})
+
+it('о неполном отчёте не говорит тем, кому неразмеченные статьи не видны', async () => {
+  mockReport({ incomplete: true })
+  renderApp(<PnlPage />)
+
+  expect(await screen.findByText('Валовая прибыль')).toBeTruthy()
+  expect(screen.queryByText('Отчёт неполный')).toBeNull()
 })
 
 it('ссылка на удалённый срез: текст сервера и возврат к отчёту по умолчанию', async () => {

@@ -10,6 +10,11 @@ export function formatDateTime(iso: string): string {
   return dateTime.format(new Date(iso))
 }
 
+/** День без времени, «ГГГГ-ММ-ДД» → «ДД.ММ.ГГГГ»: через Date он уехал бы на сутки в другой зоне. */
+export function formatDay(day: string): string {
+  return day.split('-').reverse().join('.')
+}
+
 /** Сегодня в Алматы, «ГГГГ-ММ-ДД». */
 export function today(now: Date = new Date()): string {
   return isoDay.format(now)

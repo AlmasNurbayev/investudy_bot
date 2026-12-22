@@ -193,7 +193,8 @@ type TransactionScope struct {
 	DivisionID int32
 }
 
-// TransactionFilter — отборы читателя. Пустой список — без отбора.
+// TransactionFilter — отборы читателя. Пустой список — без отбора, 0 в списке —
+// проводки, где значение не заполнено.
 type TransactionFilter struct {
 	// From, To — полуинтервал учётных периодов.
 	From, To    time.Time

@@ -80,7 +80,7 @@ func (s *Service) Closed(ctx context.Context, policy access.Policy, kind period.
 		return model.ClosedReport{}, err
 	}
 
-	scope, err := s.scope(ctx, policy)
+	scope, err := s.scope(ctx, policy, "")
 	if err != nil {
 		return model.ClosedReport{}, err
 	}

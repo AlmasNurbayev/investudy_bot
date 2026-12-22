@@ -292,8 +292,11 @@ type PnlReport struct {
 // PnlUnmapped defines model for PnlUnmapped.
 type PnlUnmapped struct {
 	// Item Пустая строка — проводки без статьи.
-	Item   string  `json:"item"`
-	Values []Money `json:"values"`
+	Item string `json:"item"`
+
+	// ItemIds Отбор `item` для `/api/transactions`, который покажет эти проводки.
+	ItemIds IDs     `json:"item_ids"`
+	Values  []Money `json:"values"`
 }
 
 // Ref defines model for Ref.
@@ -519,13 +522,19 @@ type ListTransactionsParams struct {
 	// To Конец учётного периода, **не** включительно. Задаётся вместе с from.
 	To *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
 
-	// Item Id статей через запятую.
+	// Line Код строки ОПиУ (`code` из `/api/pnl`): только проводки, из которых она
+	// складывается; у итога — всех разделов выше. Вместе с `division`,
+	// `sub_item` и периодом колонки расшифровывает одну ячейку отчёта.
+	// Строки нет в отчёте пользователя — 400.
+	Line *string `form:"line,omitempty" json:"line,omitempty"`
+
+	// Item Id статей через запятую; 0 — статья не заполнена.
 	Item *IDs `form:"item,omitempty" json:"item,omitempty"`
 
-	// SubItem Id подстатей через запятую.
+	// SubItem Id подстатей через запятую; 0 — подстатья не заполнена.
 	SubItem *IDs `form:"sub_item,omitempty" json:"sub_item,omitempty"`
 
-	// Division Id подразделений через запятую.
+	// Division Id подразделений через запятую; 0 — подразделение не заполнено.
 	Division *IDs `form:"division,omitempty" json:"division,omitempty"`
 
 	// Snapshot Версия среза; по умолчанию — рабочая (новейшая непустая).
@@ -1013,6 +1022,13 @@ func (siw *ServerInterfaceWrapper) ListTransactions(c fiber.Ctx) error {
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", query, &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter to: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "line" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "line", query, &params.Line, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter line: %w", err).Error())
 	}
 
 	// ------------- Optional query parameter "item" -------------

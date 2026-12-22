@@ -10,6 +10,7 @@ import (
 	"investudy_bot/internal/api/oas"
 	"investudy_bot/internal/lib/snapshot"
 	"investudy_bot/internal/model"
+	"investudy_bot/internal/pnl"
 	"investudy_bot/internal/report"
 )
 
@@ -36,6 +37,7 @@ func (h *Handler) ListTransactions(ctx context.Context, req oas.ListTransactions
 		Filter: model.TransactionFilter{
 			ItemIDs: deref(p.Item), SubItemIDs: deref(p.SubItem), DivisionIDs: deref(p.Division),
 		},
+		Line:   deref(p.Line),
 		Cursor: deref(p.Cursor),
 		Limit:  defaultPageRows,
 	}
@@ -57,7 +59,7 @@ func (h *Handler) ListTransactions(ctx context.Context, req oas.ListTransactions
 	}
 
 	res, err := h.reports.Transactions(ctx, pol, q, h.now())
-	if errors.Is(err, report.ErrBadCursor) {
+	if errors.Is(err, report.ErrBadCursor) || errors.Is(err, pnl.ErrNoLine) {
 		return bad(err.Error())
 	}
 	if msg, ok := noSnapshot(err); ok {

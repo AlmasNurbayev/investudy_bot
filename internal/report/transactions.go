@@ -22,6 +22,8 @@ type TransactionQuery struct {
 	SnapshotID int64
 	// Filter: нулевые From и To — период курсора, без него — текущий месяц.
 	Filter model.TransactionFilter
+	// Line — код строки ОПиУ: только проводки, из которых она складывается; "" — все.
+	Line string
 	// Cursor — next_cursor прошлой страницы; "" — первая.
 	Cursor string
 	Limit  int
@@ -95,7 +97,7 @@ func (s *Service) Transactions(
 		return Transactions{}, err
 	}
 
-	scope, err := s.scope(ctx, policy)
+	scope, err := s.scope(ctx, policy, q.Line)
 	if err != nil {
 		return Transactions{}, err
 	}
@@ -145,7 +147,7 @@ func (s *Service) Dictionaries(ctx context.Context, policy access.Policy, snapsh
 		return Dictionaries{}, err
 	}
 
-	scope, err := s.scope(ctx, policy)
+	scope, err := s.scope(ctx, policy, "")
 	if err != nil {
 		return Dictionaries{}, err
 	}
@@ -181,8 +183,9 @@ func (s *Service) Dictionaries(ctx context.Context, policy access.Policy, snapsh
 	return out, nil
 }
 
-// scope переводит политику в границу проводок.
-func (s *Service) scope(ctx context.Context, policy access.Policy) (model.TransactionScope, error) {
+// scope переводит политику в границу проводок. line сужает её до статей одной
+// строки ОПиУ: строка сама стоит внутри границы, поэтому расширить её не может.
+func (s *Service) scope(ctx context.Context, policy access.Policy, line string) (model.TransactionScope, error) {
 	structure, err := s.reader.PnlStructure(ctx)
 	if err != nil {
 		return model.TransactionScope{}, err
@@ -191,6 +194,15 @@ func (s *Service) scope(ctx context.Context, policy access.Policy) (model.Transa
 	items, err := s.reader.Items(ctx)
 	if err != nil {
 		return model.TransactionScope{}, err
+	}
+
+	if line != "" {
+		ids, err := structure.LineItems(items, line, policy.LastLine)
+		if err != nil {
+			return model.TransactionScope{}, err
+		}
+
+		return model.TransactionScope{ItemIDs: ids, DivisionID: policy.DivisionID}, nil
 	}
 
 	visible, err := structure.VisibleItems(items, policy.LastLine, policy.ShowUnmapped)

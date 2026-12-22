@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -936,6 +937,93 @@ func (e *env) transactions(cookie, query string) oas.TransactionPage {
 }
 
 const march = "from=2026-03-01&to=2026-04-01"
+
+// Расшифровка: у каждой роли каждая сумма отчёта — строка, итог, узел раскрытия,
+// неразмеченная статья — равна сумме своих проводок.
+func TestTransactionsExplainPnl(t *testing.T) {
+	e := setup(t)
+	e.user("cfo", access.CFO, 0, false)
+	e.user("admin", access.COO, 0, true)
+	e.user("coo", access.COO, 0, false)
+	e.user("head", access.DivisionHead, e.sales, false)
+
+	// Незаполненная аналитика: узел «без подразделения» и проводка без статьи.
+	if _, err := e.pool.Exec(context.Background(), `
+		INSERT INTO data (snapshot_id, period, item_id, division_id, sum_dash)
+		SELECT d.snapshot_id, d.period, i.item_id, i.division_id, i.sum
+		FROM (SELECT snapshot_id, period FROM data LIMIT 1) d,
+		     (SELECT (SELECT id FROM items WHERE name = 'произв. расходы') item_id, NULL::int division_id, -11.25 sum
+		      UNION ALL SELECT NULL, (SELECT id FROM divisions WHERE name = 'отдел продаж'), 3.5) i`); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, login := range []string{"cfo", "admin", "coo", "head"} {
+		cookie := e.login(login)
+		checked := 0
+
+		check := func(filter, want string) {
+			t.Helper()
+
+			sum := new(big.Rat)
+			for _, tx := range e.transactions(cookie, march+filter).Items {
+				v, ok := new(big.Rat).SetString(*tx.SumDash)
+				if !ok {
+					t.Fatalf("сумма %q", *tx.SumDash)
+				}
+				sum.Add(sum, v)
+			}
+
+			if got := sum.FloatString(2); got != want {
+				t.Errorf("%s, отбор %s: проводок на %s, в отчёте %s", login, filter, got, want)
+			}
+			checked++
+		}
+
+		var walk func(filter string, nodes *[]oas.PnlNode)
+		walk = func(filter string, nodes *[]oas.PnlNode) {
+			if nodes == nil {
+				return
+			}
+			for _, n := range *nodes {
+				var id int64
+				if n.Id != nil {
+					id = int64(*n.Id)
+				}
+
+				f := filter + "&" + string(n.Dim) + "=" + itoa(id)
+				check(f, n.Values[0])
+				walk(f, n.Children)
+			}
+		}
+
+		resp := e.do(http.MethodGet, "/api/pnl?cols=2026-03", cookie, nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("pnl: %d %s", resp.StatusCode, read(resp))
+		}
+
+		report := decode[oas.PnlReport](t, resp)
+		for _, l := range report.Lines {
+			check("&line="+l.Code, l.Values[0])
+			walk("&line="+l.Code, l.Children)
+		}
+		if report.Unmapped != nil {
+			for _, u := range *report.Unmapped {
+				check("&item="+itoa(int64(u.ItemIds[0])), u.Values[0])
+			}
+		}
+		if checked < 7 {
+			t.Errorf("%s: проверено всего %d сумм", login, checked)
+		}
+	}
+
+	// Строка за границей роли и несуществующая отвергаются одинаково.
+	for _, code := range []string{"2", "99"} {
+		resp := e.do(http.MethodGet, "/api/transactions?"+march+"&line="+code, e.login("head"), nil)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("строка %s руководителю: %d, ждали 400", code, resp.StatusCode)
+		}
+	}
+}
 
 // sums — статьи и суммы страницы; порядок выдачи — порядок загрузки.
 func sums(items []oas.Transaction) string {

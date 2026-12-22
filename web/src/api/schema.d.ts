@@ -545,6 +545,8 @@ export interface components {
         PnlUnmapped: {
             /** @description Пустая строка — проводки без статьи. */
             item: string;
+            /** @description Отбор `item` для `/api/transactions`, который покажет эти проводки. */
+            item_ids: components["schemas"]["IDs"];
             values: components["schemas"]["Money"][];
         };
         PnlReport: {
@@ -825,11 +827,18 @@ export interface operations {
                 from?: string;
                 /** @description Конец учётного периода, **не** включительно. Задаётся вместе с from. */
                 to?: string;
-                /** @description Id статей через запятую. */
+                /**
+                 * @description Код строки ОПиУ (`code` из `/api/pnl`): только проводки, из которых она
+                 *     складывается; у итога — всех разделов выше. Вместе с `division`,
+                 *     `sub_item` и периодом колонки расшифровывает одну ячейку отчёта.
+                 *     Строки нет в отчёте пользователя — 400.
+                 */
+                line?: string;
+                /** @description Id статей через запятую; 0 — статья не заполнена. */
                 item?: components["schemas"]["IDs"];
-                /** @description Id подстатей через запятую. */
+                /** @description Id подстатей через запятую; 0 — подстатья не заполнена. */
                 sub_item?: components["schemas"]["IDs"];
-                /** @description Id подразделений через запятую. */
+                /** @description Id подразделений через запятую; 0 — подразделение не заполнено. */
                 division?: components["schemas"]["IDs"];
                 /** @description Версия среза; по умолчанию — рабочая (новейшая непустая). */
                 snapshot?: number;

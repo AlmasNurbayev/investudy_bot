@@ -92,7 +92,7 @@ func (r *Reader) PnlFacts(
 	// snapshot_id и period в WHERE — под data_snapshot_period_idx.
 	const query = `
 		SELECT c.idx - 1,
-		       coalesce(it.name, ''),
+		       coalesce(d.item_id, 0),     coalesce(it.name, ''),
 		       coalesce(d.division_id, 0), coalesce(dv.name, ''),
 		       coalesce(d.sub_item_id, 0), coalesce(si.name, ''),
 		       sum(d.sum_dash)
@@ -106,7 +106,7 @@ func (r *Reader) PnlFacts(
 		  AND d.period >= $5 AND d.period < $6
 		  AND ($4::int = 0 OR d.division_id = $4)
 		  AND d.sum_dash IS NOT NULL
-		GROUP BY 1, 2, 3, 4, 5, 6`
+		GROUP BY 1, 2, 3, 4, 5, 6, 7`
 
 	if len(cols) == 0 {
 		return nil, nil
@@ -135,7 +135,7 @@ func (r *Reader) PnlFacts(
 	var facts []pnl.Fact
 	for rows.Next() {
 		var f pnl.Fact
-		if err = rows.Scan(&f.Col, &f.Item,
+		if err = rows.Scan(&f.Col, &f.ItemID, &f.Item,
 			&f.Division.ID, &f.Division.Name, &f.SubItem.ID, &f.SubItem.Name, &f.Sum); err != nil {
 			return nil, fmt.Errorf("scan pnl fact: %w", err)
 		}

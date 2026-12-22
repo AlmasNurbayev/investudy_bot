@@ -453,6 +453,10 @@ html:has(.ui-modal-overlay) * {
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.2);
 }
 
+.ui-modal--wide {
+  max-width: 1400px;
+}
+
 .ui-dialog {
   display: flex;
   flex-direction: column;

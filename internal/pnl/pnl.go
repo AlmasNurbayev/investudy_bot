@@ -9,6 +9,7 @@ package pnl
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -67,8 +68,10 @@ type Ref struct {
 // Fact — агрегат среза: сумма sum_dash одной колонки по тройке
 // «статья / подразделение / подстатья».
 type Fact struct {
-	Col      int
-	Item     string
+	Col  int
+	Item string
+	// ItemID = 0 — проводки без статьи.
+	ItemID   int32
 	Division Ref
 	SubItem  Ref
 	Sum      pgtype.Numeric
@@ -101,8 +104,11 @@ type Node struct {
 // Unmapped — неразмеченная статья с суммами по колонкам.
 // Item = "" — проводки без статьи вовсе.
 type Unmapped struct {
-	Item   string
-	Values []pgtype.Numeric
+	Item string
+	// ItemIDs — id статьи в справочнике; несколько, если имена отличаются лишь
+	// регистром, 0 — проводки без статьи. По ним строка расшифровывается до проводок.
+	ItemIDs []int32
+	Values  []pgtype.Numeric
 }
 
 // NormalizeItem приводит имя статьи к виду ключа разметки.
@@ -136,7 +142,7 @@ func Build(s Structure, cols int, facts []Fact, lastLine string) (Report, error)
 		items[NormalizeItem(name)] = line
 	}
 
-	unmapped := map[string][]pgtype.Numeric{}
+	unmapped := map[string]*Unmapped{}
 
 	for _, f := range facts {
 		if f.Col < 0 || f.Col >= cols {
@@ -148,10 +154,16 @@ func Build(s Structure, cols int, facts []Fact, lastLine string) (Report, error)
 		line, mapped := items[item]
 		switch {
 		case !mapped:
-			if unmapped[item] == nil {
-				unmapped[item] = zeros(cols)
+			u := unmapped[item]
+			if u == nil {
+				u = &Unmapped{Item: item, Values: zeros(cols)}
+				unmapped[item] = u
 			}
-			add(unmapped[item], f.Col, f.Sum)
+
+			if !slices.Contains(u.ItemIDs, f.ItemID) {
+				u.ItemIDs = append(u.ItemIDs, f.ItemID)
+			}
+			add(u.Values, f.Col, f.Sum)
 
 		case line == nil:
 			// Исключена намеренно: движение денег в ОПиУ не входит.
@@ -187,8 +199,9 @@ func Build(s Structure, cols int, facts []Fact, lastLine string) (Report, error)
 		out.Lines = append(out.Lines, lv)
 	}
 
-	for item, values := range unmapped {
-		out.Unmapped = append(out.Unmapped, Unmapped{Item: item, Values: values})
+	for _, u := range unmapped {
+		slices.Sort(u.ItemIDs)
+		out.Unmapped = append(out.Unmapped, *u)
 	}
 	// Без статьи — последним: это не статья, а пропуск в листе.
 	slices.SortFunc(out.Unmapped, func(a, b Unmapped) int {
@@ -237,9 +250,40 @@ func (s Structure) VisibleItems(items []Ref, lastLine string, unmapped bool) ([]
 		return nil, err
 	}
 
-	visible := make(map[int32]bool, len(lines))
+	return s.itemsOf(lines, items, unmapped), nil
+}
+
+// ErrNoLine — строки нет в видимой части отчёта: кода не существует или он
+// ниже границы доступа. Ответ один, чтобы не подсказывать, что именно.
+var ErrNoLine = errors.New("такой строки нет в отчёте")
+
+// LineItems отбирает статьи, из которых складывается строка code: у раздела —
+// привязанные к нему, у итога — статьи всех разделов выше. lastLine — граница
+// доступа, как в Build.
+func (s Structure) LineItems(items []Ref, code, lastLine string) ([]int32, error) {
+	lines, err := s.Visible(lastLine)
+	if err != nil {
+		return nil, err
+	}
+
+	i := slices.IndexFunc(lines, func(l Line) bool { return l.Code == code })
+	if i < 0 {
+		return nil, ErrNoLine
+	}
+
+	if lines[i].Kind == Total {
+		return s.itemsOf(lines[:i], items, false), nil
+	}
+
+	return s.itemsOf(lines[i:i+1], items, false), nil
+}
+
+// itemsOf — id статей, привязанных к строкам lines; unmapped добавляет
+// неразмеченные.
+func (s Structure) itemsOf(lines []Line, items []Ref, unmapped bool) []int32 {
+	wanted := make(map[int32]bool, len(lines))
 	for _, l := range lines {
-		visible[l.ID] = true
+		wanted[l.ID] = true
 	}
 
 	mapped := make(map[string]*int32, len(s.Items))
@@ -250,12 +294,12 @@ func (s Structure) VisibleItems(items []Ref, lastLine string, unmapped bool) ([]
 	ids := []int32{}
 	for _, it := range items {
 		line, ok := mapped[NormalizeItem(it.Name)]
-		if (!ok && unmapped) || (line != nil && visible[*line]) {
+		if (!ok && unmapped) || (line != nil && wanted[*line]) {
 			ids = append(ids, it.ID)
 		}
 	}
 
-	return ids, nil
+	return ids
 }
 
 // Validate проверяет структуру ОПиУ.

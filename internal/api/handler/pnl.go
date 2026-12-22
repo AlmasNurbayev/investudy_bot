@@ -116,7 +116,7 @@ func pnlReport(res report.PnL, showUnmapped bool, maxColumns int) oas.GetPnl200J
 	if showUnmapped {
 		unmapped := make([]oas.PnlUnmapped, len(res.Report.Unmapped))
 		for i, u := range res.Report.Unmapped {
-			unmapped[i] = oas.PnlUnmapped{Item: u.Item, Values: values(u.Values)}
+			unmapped[i] = oas.PnlUnmapped{Item: u.Item, ItemIds: u.ItemIDs, Values: values(u.Values)}
 		}
 
 		out.Unmapped = &unmapped

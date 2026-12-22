@@ -69,9 +69,9 @@ func (r *Reader) Transactions(
 		LEFT JOIN vids      v  ON v.id  = d.vid_id
 		WHERE ` + scopeWhere + `
 		  AND d.period >= $5 AND d.period < $6
-		  AND (cardinality($7::int[]) = 0 OR d.item_id     = ANY ($7))
-		  AND (cardinality($8::int[]) = 0 OR d.sub_item_id = ANY ($8))
-		  AND (cardinality($9::int[]) = 0 OR d.division_id = ANY ($9))
+		  AND (cardinality($7::int[]) = 0 OR coalesce(d.item_id, 0)     = ANY ($7))
+		  AND (cardinality($8::int[]) = 0 OR coalesce(d.sub_item_id, 0) = ANY ($8))
+		  AND (cardinality($9::int[]) = 0 OR coalesce(d.division_id, 0) = ANY ($9))
 		  AND (d.period, d.id) > ($10::date, $11::bigint)
 		ORDER BY d.period, d.id
 		LIMIT $12`
