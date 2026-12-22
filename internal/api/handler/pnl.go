@@ -52,6 +52,11 @@ func (h *Handler) GetPnl(ctx context.Context, req oas.GetPnlRequestObject) (oas.
 		return nil, err
 	}
 
+	closingDays, err := h.reports.ClosingDays(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	var cols []period.Column
 	if req.Params.Cols == nil || len(*req.Params.Cols) == 0 {
 		if grain != period.Month {
@@ -76,7 +81,12 @@ func (h *Handler) GetPnl(ctx context.Context, req oas.GetPnlRequestObject) (oas.
 		return nil, err
 	}
 
-	return pnlReport(res, pol.ShowUnmapped, limits.MaxColumns), nil
+	out := pnlReport(res, pol.ShowUnmapped, limits.MaxColumns)
+	for i, c := range res.Columns {
+		out.Columns[i].Closed = c.Closed(h.now(), closingDays)
+	}
+
+	return out, nil
 }
 
 func badRequest(msg string) oas.GetPnl400JSONResponse {

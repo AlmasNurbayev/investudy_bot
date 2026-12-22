@@ -108,6 +108,13 @@ type PnlSettings struct {
 	MaxColumns int `json:"max_columns"`
 }
 
+// PeriodSettings — правило закрытия периодов из таблицы settings (ключ periods).
+type PeriodSettings struct {
+	// ClosingDays — дней после конца периода, пока за него ещё вносят проводки.
+	// nil — не задано; 0 допустим: период закрыт сразу, как кончился.
+	ClosingDays *int `json:"closing_days"`
+}
+
 // ClosedReport — готовый отчёт по закрытому периоду.
 type ClosedReport struct {
 	Title string

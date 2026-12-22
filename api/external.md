@@ -61,7 +61,8 @@ done
 curl -H "Authorization: Bearer $TOKEN" "$URL/api/pnl?grain=month&cols=2026-01,2026-02"
 ```
 
-Порядок сумм в `values` — порядок колонок в `columns`. `incomplete: true` — есть статьи, не
+Порядок сумм в `values` — порядок колонок в `columns`. `closed: false` у колонки — период ещё не
+закрыт: проводки за него вносят, и сумма изменится. `incomplete: true` — есть статьи, не
 отнесённые ни к одной строке отчёта: итоги неполные.
 
 Любую сумму отчёта можно расшифровать до проводок: в `GET /api/transactions` передайте

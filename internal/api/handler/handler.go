@@ -161,6 +161,7 @@ func meDTO(u model.User) oas.Me {
 	// на «кто я»: фронт покажет, что отчёт недоступен, а не ошибку входа.
 	if p, err := access.ForUser(u); err == nil {
 		me.HasReport = true
+		me.SeesUnmapped = p.ShowUnmapped
 		if p.LastLine != "" {
 			me.LastLine = &p.LastLine
 		}

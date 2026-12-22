@@ -21,6 +21,26 @@ export function isZero(value: string): boolean {
   return /^-?[0.]+$/.test(value)
 }
 
+/**
+ * Рост к прошлому году: «+12 %». null, если сравнивать не с чем или одна из сумм — убыток:
+ * процент от отрицательного числа читался бы наоборот.
+ */
+export function growth(current: string, previous: string): string | null {
+  const now = cents(current)
+  const before = cents(previous)
+  if (now < 0n || before <= 0n) return null
+  const diff = (now - before) * 100n
+  const half = diff < 0n ? -before / 2n : before / 2n
+  const percent = (diff + half) / before
+  return `${percent > 0n ? '+' : percent < 0n ? '−' : ''}${percent < 0n ? -percent : percent}${GROUP}%`
+}
+
+/** Сумма в тиынах: в API у денег ровно два знака после точки. */
+function cents(value: string): bigint {
+  const [whole = '0', frac = ''] = value.split('.')
+  return BigInt(whole + frac.padEnd(2, '0').slice(0, 2))
+}
+
 function group(digits: string): string {
   return digits.replace(/\B(?=(\d{3})+$)/g, GROUP)
 }

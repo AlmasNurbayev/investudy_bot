@@ -18,6 +18,9 @@ export type SnapshotList = Schemas['SnapshotList']
 export type PnlReport = Schemas['PnlReport']
 export type PnlLine = Schemas['PnlLine']
 export type PnlNode = Schemas['PnlNode']
+export type Dashboard = Schemas['Dashboard']
+export type DashboardYear = Schemas['DashboardYear']
+export type DashboardSeries = Schemas['DashboardSeries']
 export type Transaction = Schemas['Transaction']
 
 export const api = createClient<paths>({

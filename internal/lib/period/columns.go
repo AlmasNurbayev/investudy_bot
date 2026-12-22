@@ -24,6 +24,9 @@ const (
 	DefaultMonths     = 6
 )
 
+// DefaultClosingDays — срок закрытия, когда в settings (ключ periods) его нет.
+const DefaultClosingDays = 20
+
 // Limits — ограничения колонок отчёта.
 type Limits struct {
 	// MaxColumns — потолок колонок.
@@ -92,6 +95,18 @@ func DefaultColumns(now time.Time, months int) []Column {
 	}
 
 	return out
+}
+
+// Closed — период закрыт: после его конца прошло closingDays дней, и проводки
+// за него внесены. Со сроком 20 декабрь закрыт с 21 января.
+//
+// Сравниваются календарные дни: границы колонок — полночь UTC, а now — в зоне
+// процесса, и сравнение моментов сдвинуло бы закрытие на часы.
+func (r Range) Closed(now time.Time, closingDays int) bool {
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	closed := time.Date(r.To.Year(), r.To.Month(), r.To.Day()+closingDays, 0, 0, 0, 0, time.UTC)
+
+	return !today.Before(closed)
 }
 
 // YearMonths — первые months месяцев года.

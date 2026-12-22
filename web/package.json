@@ -24,6 +24,8 @@
     "react-aria-components": "^1.23.0",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.93.0",
+    "react-is": "^19.3.1",
+    "recharts": "^3.11.3",
     "wouter": "^3.13.0",
     "zod": "^4.6.7"
   },

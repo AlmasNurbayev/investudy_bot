@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 
-import { isUnfinished, lastPeriods, parseColumns, periodsOfYear, periodTitle, resize, yearChoices } from './periods'
+import { lastPeriods, parseColumns, periodsOfYear, periodTitle, resize, yearChoices } from './periods'
 
 it('разбирает ключи одной длины, остальное отвергает', () => {
   expect(parseColumns(['2026-03', '2025-12'])).toEqual({ grain: 'month', keys: ['2026-03', '2025-12'] })
@@ -22,13 +22,6 @@ it('число колонок меняется слева и не даёт по�
   const columns = { grain: 'month' as const, keys: ['2026-02', '2025-12', '2026-03'] }
   expect(resize(columns, 2)).toEqual(['2025-12', '2026-03'])
   expect(resize(columns, 5)).toEqual(['2025-11', '2026-01', '2026-02', '2025-12', '2026-03'])
-})
-
-it('текущий и будущий периоды не закончены', () => {
-  expect(isUnfinished('month', '2026-07', '2026-08-31')).toBe(false)
-  expect(isUnfinished('month', '2026-08', '2026-08-31')).toBe(true)
-  expect(isUnfinished('quarter', '2026-Q3', '2026-08-31')).toBe(true)
-  expect(isUnfinished('year', '2025', '2026-08-31')).toBe(false)
 })
 
 it('подписи и списки', () => {

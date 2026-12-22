@@ -58,11 +58,6 @@ function currentIndex(grain: Grain, today: string): number {
   return yearOf(today) * PER_YEAR[grain] + Math.floor((month * PER_YEAR[grain]) / 12)
 }
 
-/** Период ещё идёт или не начался: с полными его напрямую не сравнить. */
-export function isUnfinished(grain: Grain, key: string, today: string): boolean {
-  return toIndex(grain, key) >= currentIndex(grain, today)
-}
-
 /** Последние count периодов года: у текущего — по текущий период, у прошлых — по декабрь. */
 export function lastPeriods(grain: Grain, year: number, count: number, today: string): string[] {
   const last = Math.min((year + 1) * PER_YEAR[grain] - 1, year === yearOf(today) ? currentIndex(grain, today) : Infinity)

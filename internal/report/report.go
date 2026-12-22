@@ -38,6 +38,7 @@ type Reader interface {
 	ClosedReportsSettings(ctx context.Context) (model.ClosedReportsSettings, error)
 	ClosedReport(ctx context.Context, snapshotID int64, scope model.TransactionScope, from, to time.Time, excluded []string) ([]model.ReportRow, error)
 	PnlSettings(ctx context.Context) (model.PnlSettings, error)
+	PeriodSettings(ctx context.Context) (model.PeriodSettings, error)
 	PnlStructure(ctx context.Context) (pnl.Structure, error)
 	PnlFacts(ctx context.Context, snapshotID int64, cols []period.Range, divisionID int32) ([]pnl.Fact, error)
 	Items(ctx context.Context) ([]pnl.Ref, error)
@@ -150,6 +151,25 @@ func (s *Service) PnlLimits(ctx context.Context) (period.Limits, error) {
 	lim.DefaultMonths = min(lim.DefaultMonths, lim.MaxColumns)
 
 	return lim, nil
+}
+
+// ClosingDays — через сколько дней после конца период считается закрытым, из
+// settings (ключ periods). Нет строки, поле пустое или отрицательное — значение
+// из кода с предупреждением в лог, как у PnlLimits.
+func (s *Service) ClosingDays(ctx context.Context) (int, error) {
+	cfg, err := s.reader.PeriodSettings(ctx)
+	if err != nil && !errors.Is(err, repository.ErrSettingNotFound) {
+		return 0, err
+	}
+
+	if cfg.ClosingDays != nil && *cfg.ClosingDays >= 0 {
+		return *cfg.ClosingDays, nil
+	}
+
+	logger.WRN("срок закрытия периода не задан, беру по умолчанию из кода",
+		"key", repository.PeriodsKey, "field", "closing_days", "default", period.DefaultClosingDays)
+
+	return period.DefaultClosingDays, nil
 }
 
 func atLeastOne(value, def int, name string) int {

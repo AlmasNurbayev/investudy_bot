@@ -121,7 +121,10 @@ func (e Role) Valid() bool {
 
 // Column defines model for Column.
 type Column struct {
-	From openapi_types.Date `json:"from"`
+	// Closed Период закрыт: после его конца прошёл срок закрытия (настройка
+	// `closing_days`). false — проводки за него ещё вносят, цифры неполные.
+	Closed bool               `json:"closed"`
+	From   openapi_types.Date `json:"from"`
 
 	// Key Example: 2026-03
 	Key string `json:"key"`
@@ -135,26 +138,35 @@ type Column struct {
 
 // Dashboard defines model for Dashboard.
 type Dashboard struct {
-	// Incomplete В этих месяцах есть неразмеченные статьи — цифры неполные.
-	Incomplete   bool              `json:"incomplete"`
-	Months       []DashboardMonth  `json:"months"`
-	PreviousYear int               `json:"previous_year"`
-	Series       []DashboardSeries `json:"series"`
-	Snapshot     SnapshotRef       `json:"snapshot"`
+	// ClosingDays Через сколько дней после конца месяц считается закрытым: до этого
+	// за него ещё вносят проводки.
+	//
+	//
+	// Example: 20
+	ClosingDays int `json:"closing_days"`
 
-	// TotalMonths Сколько первых месяцев вошло в `current_total` и `previous_total`:
-	// все, кроме текущего. В январе — 0, итоги тогда нулевые.
+	// Incomplete В этих месяцах есть неразмеченные статьи — цифры неполные.
+	Incomplete bool              `json:"incomplete"`
+	Months     []DashboardMonth  `json:"months"`
+	Series     []DashboardSeries `json:"series"`
+	Snapshot   SnapshotRef       `json:"snapshot"`
+
+	// TotalMonths Сколько первых месяцев вошло в `total`: только закрытые. В начале
+	// года — 0, итоги тогда нулевые.
 	TotalMonths int `json:"total_months"`
-	Year        int `json:"year"`
+
+	// Years Три последних года, от старого к новому; последний — текущий.
+	Years []DashboardYear `json:"years"`
 }
 
 // DashboardMonth defines model for DashboardMonth.
 type DashboardMonth struct {
+	// Closed Месяц закрыт. false — в последнем из `years` проводки за него ещё
+	// вносят, с прошлыми годами напрямую не сравнивать.
+	Closed bool `json:"closed"`
+
 	// Month Example: 11
 	Month int `json:"month"`
-
-	// Partial Текущий месяц года `year` — не закончен, с прошлым годом напрямую не сравнивать.
-	Partial bool `json:"partial"`
 
 	// Title Example: Ноя
 	Title string `json:"title"`
@@ -163,28 +175,39 @@ type DashboardMonth struct {
 // DashboardSeries defines model for DashboardSeries.
 type DashboardSeries struct {
 	// Code revenue — строки 1.1 + 1.2 ОПиУ, operating_profit — 4, net_profit — 6.
-	Code DashboardSeriesCode `json:"code"`
+	Code  DashboardSeriesCode `json:"code"`
+	Title string              `json:"title"`
 
-	// Current Суммы этого года в порядке `months`.
-	Current []Money `json:"current"`
-
-	// CurrentTotal Десятичная строка, точка, два знака.
-	//
-	// Example: -410997534.18
-	CurrentTotal Money `json:"current_total"`
-
-	// Previous Суммы прошлого года в порядке `months`.
-	Previous []Money `json:"previous"`
-
-	// PreviousTotal Десятичная строка, точка, два знака.
-	//
-	// Example: -410997534.18
-	PreviousTotal Money  `json:"previous_total"`
-	Title         string `json:"title"`
+	// Years В порядке `years` дашборда.
+	Years []DashboardYearValues `json:"years"`
 }
 
 // DashboardSeriesCode revenue — строки 1.1 + 1.2 ОПиУ, operating_profit — 4, net_profit — 6.
 type DashboardSeriesCode string
+
+// DashboardYear defines model for DashboardYear.
+type DashboardYear struct {
+	// HasData За эти месяцы года есть проводки. false — год не загружен, и его нули
+	// в рядах не означают нулевой выручки.
+	HasData bool `json:"has_data"`
+
+	// Year Example: 2026
+	Year int `json:"year"`
+}
+
+// DashboardYearValues defines model for DashboardYearValues.
+type DashboardYearValues struct {
+	// Total Десятичная строка, точка, два знака.
+	//
+	// Example: -410997534.18
+	Total Money `json:"total"`
+
+	// Values Суммы в порядке `months`.
+	Values []Money `json:"values"`
+
+	// Year Example: 2026
+	Year int `json:"year"`
+}
 
 // Dictionaries defines model for Dictionaries.
 type Dictionaries struct {
@@ -234,7 +257,11 @@ type Me struct {
 	LastLine *string `json:"last_line,omitempty"`
 	Login    *string `json:"login,omitempty"`
 	Role     Role    `json:"role"`
-	Username *string `json:"username,omitempty"`
+
+	// SeesUnmapped Видны неразмеченные статьи. Остальным сайт не говорит и о том, что
+	// отчёт неполон (`incomplete`): исправить разметку они не могут.
+	SeesUnmapped bool    `json:"sees_unmapped"`
+	Username     *string `json:"username,omitempty"`
 }
 
 // Money Десятичная строка, точка, два знака.
@@ -592,7 +619,7 @@ type ServerInterface interface {
 	// Logout Выход — гасит текущую сессию
 	// (POST /api/auth/logout)
 	Logout(c fiber.Ctx) error
-	// GetDashboard Выручка и прибыль компании помесячно, этот год и прошлый
+	// GetDashboard Выручка и прибыль компании помесячно за три последних года
 	// (GET /api/dashboard)
 	GetDashboard(c fiber.Ctx, params GetDashboardParams) error
 	// GetDictionaries Статьи с подстатьями и подразделения среза
@@ -1859,7 +1886,7 @@ type StrictServerInterface interface {
 	// Logout Выход — гасит текущую сессию
 	// (POST /api/auth/logout)
 	Logout(ctx context.Context, request LogoutRequestObject) (LogoutResponseObject, error)
-	// GetDashboard Выручка и прибыль компании помесячно, этот год и прошлый
+	// GetDashboard Выручка и прибыль компании помесячно за три последних года
 	// (GET /api/dashboard)
 	GetDashboard(ctx context.Context, request GetDashboardRequestObject) (GetDashboardResponseObject, error)
 	// GetDictionaries Статьи с подстатьями и подразделения среза

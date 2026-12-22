@@ -41,4 +41,4 @@ export function renderApp(ui: ReactNode, path = '/') {
   )
 }
 
-export const admin: Me = { id: 1, login: 'admin', role: 'cfo', is_admin: true, has_report: true }
+export const admin: Me = { id: 1, login: 'admin', role: 'cfo', is_admin: true, has_report: true, sees_unmapped: true }

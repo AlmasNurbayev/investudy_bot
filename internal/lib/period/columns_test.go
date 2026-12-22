@@ -94,3 +94,34 @@ func TestParseColumnsCeilingIsAParameter(t *testing.T) {
 		t.Errorf("DefaultColumns(3) дал %d колонок", got)
 	}
 }
+
+// Срок считается по календарным дням: декабрь при сроке 20 закрыт с 21 января.
+func TestClosed(t *testing.T) {
+	almaty := time.FixedZone("Asia/Almaty", 5*60*60)
+	at := func(y int, m time.Month, d, h int) time.Time { return time.Date(y, m, d, h, 0, 0, 0, almaty) }
+
+	for _, c := range []struct {
+		grain Grain
+		key   string
+		now   time.Time
+		days  int
+		want  bool
+	}{
+		{Month, "2026-12", at(2027, 1, 20, 23), 20, false},
+		{Month, "2026-12", at(2027, 1, 21, 0), 20, true},
+		{Quarter, "2026-Q4", at(2027, 1, 20, 23), 20, false},
+		{Year, "2026", at(2027, 1, 21, 0), 20, true},
+		{Month, "2026-11", at(2026, 12, 22, 12), 20, true},
+		{Month, "2026-12", at(2026, 12, 31, 23), 0, false},
+		{Month, "2026-12", at(2027, 1, 1, 0), 0, true},
+		{Month, "2027-05", at(2027, 1, 21, 0), 20, false},
+	} {
+		cols, err := ParseColumns(c.grain, []string{c.key}, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cols[0].Closed(c.now, c.days); got != c.want {
+			t.Errorf("%s на %s при сроке %d: закрыт %v, ждали %v", c.key, c.now, c.days, got, c.want)
+		}
+	}
+}

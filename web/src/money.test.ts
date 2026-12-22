@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 
-import { formatMoney, formatMoneyShort, isZero } from './money'
+import { formatMoney, formatMoneyShort, growth, isZero } from './money'
 
 const plain = (s: string) => s.replaceAll('\u00a0', ' ')
 
@@ -18,4 +18,14 @@ it('округление до тенге', () => {
 it('ноль — это ноль, а не пусто', () => {
   expect(['0.00', '-0.00', '0'].map(isZero)).toEqual([true, true, true])
   expect(['', '0.01', '10.00'].map(isZero)).toEqual([false, false, false])
+})
+
+it('рост к прошлому году', () => {
+  expect(growth('112.40', '100.00')).toBe('+12\u00a0%')
+  expect(growth('87.50', '100.00')).toBe('−13\u00a0%')
+  expect(growth('100.10', '100.00')).toBe('0\u00a0%')
+  expect(growth('0.00', '100.00')).toBe('−100\u00a0%')
+  expect(growth('5.00', '0.00')).toBeNull()
+  expect(growth('-5.00', '10.00')).toBeNull()
+  expect(growth('5.00', '-10.00')).toBeNull()
 })

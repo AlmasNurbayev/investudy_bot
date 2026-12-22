@@ -18,7 +18,7 @@ function report(keys: string[], extra: Partial<PnlReport> = {}): PnlReport {
   return {
     snapshot: { id: 4, taken_at: at, stale: false },
     max_columns: 12,
-    columns: keys.map((key) => ({ key, title: key, from: '2026-01-01', to: '2026-02-01' })),
+    columns: keys.map((key) => ({ key, title: key, from: '2026-01-01', to: '2026-02-01', closed: key !== '2026-02' })),
     lines: [
       {
         code: '1.3',
@@ -71,6 +71,8 @@ it('по умолчанию колонки выбирает сервер; стр
   expect(queries).toEqual(['grain=month'])
   expect(amounts(/Валовая прибыль/)).toEqual(['900 000', '900 001'])
   expect(screen.queryByText('Школа')).toBeNull()
+  // Закрыт ли период, решает сервер: у него срок закрытия из настроек.
+  expect(screen.getAllByRole('columnheader').map((h) => h.textContent?.includes('не закрыт'))).toEqual([false, false, true])
 
   await user.click(screen.getByRole('button', { name: /Расходы от основной/ }))
   expect(amounts('Без подразделения')).toEqual(['−2 000', '−1 999'])
@@ -122,7 +124,7 @@ it('двойной клик по сумме открывает её провод
   const sent: string[] = []
   const tx = (id: number, sum: string) => ({ id, period: '2026-02-01', date: '2026-02-17', sum_dash: sum, sender: `ИП ${id}`, item: { id: 3, name: 'произв. расходы' } })
   const data = report(['2026-01', '2026-02'], { incomplete: true, unmapped: [{ item: 'новая', item_ids: [9], values: ['5.00', '6.00'] }] })
-  data.columns[1] = { key: '2026-02', title: 'Фев 2026', from: '2026-02-01', to: '2026-03-01' }
+  data.columns[1] = { key: '2026-02', title: 'Фев 2026', from: '2026-02-01', to: '2026-03-01', closed: false }
   mockApi({
     'GET /api/pnl': () => ({ status: 200, body: data }),
     'GET /api/snapshots': () => ({ status: 200, body: { items: [] } }),

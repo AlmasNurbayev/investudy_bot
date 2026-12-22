@@ -2,6 +2,7 @@ import { useSearchParams } from 'wouter'
 
 import type { Grain, PnlReport, SnapshotList } from '@/api'
 import { formatDateTime, today as todayInAlmaty } from '@/format'
+import { StaleAlert } from '@/pages/StaleAlert'
 import { Button, Loading } from '@/ui/Button'
 import { Alert, Card, ErrorAlert } from '@/ui/Card'
 import { Segmented } from '@/ui/Segmented'
@@ -137,11 +138,7 @@ function Notices({ report }: { report: PnlReport }) {
   return (
     <>
       <p className="ui-muted">Загружено {formatDateTime(snapshot.taken_at)}. Суммы округлены до тенге, точная видна при наведении. Двойной клик по сумме открывает её проводки.</p>
-      {snapshot.stale && (
-        <Alert tone="warning" title="Показаны не самые свежие данные">
-          Последняя загрузка оказалась пустой, отчёт построен по предыдущей.
-        </Alert>
-      )}
+      {snapshot.stale && <StaleAlert />}
       {/* Только тем, кто видит сами статьи (финдир, учредитель, администратор): остальным с этим делать нечего. */}
       {incomplete && unmapped && (
         <Alert tone="warning" title="Отчёт неполный">

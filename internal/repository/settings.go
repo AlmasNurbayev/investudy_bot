@@ -19,10 +19,11 @@ var ErrSettingNotFound = errors.New("настройка не найдена")
 // ClosedReportsKey — ключ настройки отчёта по закрытым периодам в таблице settings.
 const ClosedReportsKey = "closed_reports"
 
-// AuthKey и PnlKey — ключи настроек сайта в таблице settings.
+// AuthKey, PnlKey и PeriodsKey — ключи настроек сайта в таблице settings.
 const (
-	AuthKey = "auth"
-	PnlKey  = "pnl"
+	AuthKey    = "auth"
+	PnlKey     = "pnl"
+	PeriodsKey = "periods"
 )
 
 // ClosedReportsSettings читает настройку отчёта.
@@ -54,6 +55,16 @@ func (r *Reader) PnlSettings(ctx context.Context) (model.PnlSettings, error) {
 	var cfg model.PnlSettings
 
 	err := readSetting(ctx, r.db, PnlKey, &cfg)
+
+	return cfg, err
+}
+
+// PeriodSettings читает правило закрытия периодов. Нет строки — ErrSettingNotFound:
+// значение по умолчанию подставляет вызывающий.
+func (r *Reader) PeriodSettings(ctx context.Context) (model.PeriodSettings, error) {
+	var cfg model.PeriodSettings
+
+	err := readSetting(ctx, r.db, PeriodsKey, &cfg)
 
 	return cfg, err
 }

@@ -152,9 +152,9 @@ paths:
   /api/dashboard:
     get:
       operationId: getDashboard
-      summary: Выручка и прибыль компании помесячно, этот год и прошлый
+      summary: Выручка и прибыль компании помесячно за три последних года
       description: |
-        Месяцы с января по текущий и те же месяцы прошлого года, по всей
+        Месяцы с января по текущий и те же месяцы двух прошлых лет, по всей
         компании — одинаково для всех ролей, руководителю отдела тоже.
         Считает тот же движок, что `/api/pnl`.
       parameters:
@@ -664,23 +664,30 @@ components:
 
     Dashboard:
       type: object
-      required: [snapshot, year, previous_year, months, total_months, series, incomplete]
+      required: [snapshot, years, months, total_months, closing_days, series, incomplete]
       properties:
         snapshot:
           $ref: '#/components/schemas/SnapshotRef'
-        year:
-          type: integer
-        previous_year:
-          type: integer
+        years:
+          description: Три последних года, от старого к новому; последний — текущий.
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardYear'
         months:
           type: array
           items:
             $ref: '#/components/schemas/DashboardMonth'
         total_months:
           description: |
-            Сколько первых месяцев вошло в `current_total` и `previous_total`:
-            все, кроме текущего. В январе — 0, итоги тогда нулевые.
+            Сколько первых месяцев вошло в `total`: только закрытые. В начале
+            года — 0, итоги тогда нулевые.
           type: integer
+        closing_days:
+          description: |
+            Через сколько дней после конца месяц считается закрытым: до этого
+            за него ещё вносят проводки.
+          type: integer
+          example: 20
         series:
           type: array
           items:
@@ -689,9 +696,22 @@ components:
           description: В этих месяцах есть неразмеченные статьи — цифры неполные.
           type: boolean
 
+    DashboardYear:
+      type: object
+      required: [year, has_data]
+      properties:
+        year:
+          type: integer
+          example: 2026
+        has_data:
+          description: |
+            За эти месяцы года есть проводки. false — год не загружен, и его нули
+            в рядах не означают нулевой выручки.
+          type: boolean
+
     DashboardMonth:
       type: object
-      required: [month, title, partial]
+      required: [month, title, closed]
       properties:
         month:
           type: integer
@@ -699,13 +719,15 @@ components:
         title:
           type: string
           example: Ноя
-        partial:
-          description: Текущий месяц года `year` — не закончен, с прошлым годом напрямую не сравнивать.
+        closed:
+          description: |
+            Месяц закрыт. false — в последнем из `years` проводки за него ещё
+            вносят, с прошлыми годами напрямую не сравнивать.
           type: boolean
 
     DashboardSeries:
       type: object
-      required: [code, title, current, previous, current_total, previous_total]
+      required: [code, title, years]
       properties:
         code:
           description: revenue — строки 1.1 + 1.2 ОПиУ, operating_profit — 4, net_profit — 6.
@@ -713,19 +735,25 @@ components:
           enum: [revenue, operating_profit, net_profit]
         title:
           type: string
-        current:
-          description: Суммы этого года в порядке `months`.
+        years:
+          description: В порядке `years` дашборда.
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardYearValues'
+
+    DashboardYearValues:
+      type: object
+      required: [year, values, total]
+      properties:
+        year:
+          type: integer
+          example: 2026
+        values:
+          description: Суммы в порядке `months`.
           type: array
           items:
             $ref: '#/components/schemas/Money'
-        previous:
-          description: Суммы прошлого года в порядке `months`.
-          type: array
-          items:
-            $ref: '#/components/schemas/Money'
-        current_total:
-          $ref: '#/components/schemas/Money'
-        previous_total:
+        total:
           $ref: '#/components/schemas/Money'
 
     IDs:
@@ -897,7 +925,7 @@ components:
 
     Me:
       type: object
-      required: [id, role, is_admin, has_report]
+      required: [id, role, is_admin, has_report, sees_unmapped]
       properties:
         id:
           type: integer
@@ -920,6 +948,11 @@ components:
           description: |
             Отчёт доступен. false — роль не назначена или неизвестна (например,
             viewer из старой таблицы бота): last_line тогда ничего не значит.
+          type: boolean
+        sees_unmapped:
+          description: |
+            Видны неразмеченные статьи. Остальным сайт не говорит и о том, что
+            отчёт неполон (`incomplete`): исправить разметку они не могут.
           type: boolean
         last_line:
           description: Код последней видимой строки ОПиУ, включительно; нет поля — видны все.
@@ -971,7 +1004,7 @@ components:
 
     Column:
       type: object
-      required: [key, title, from, to]
+      required: [key, title, from, to, closed]
       properties:
         key:
           type: string
@@ -986,6 +1019,11 @@ components:
           description: Не включительно.
           type: string
           format: date
+        closed:
+          description: |
+            Период закрыт: после его конца прошёл срок закрытия (настройка
+            `closing_days`). false — проводки за него ещё вносят, цифры неполные.
+          type: boolean
 
     PnlNode:
       type: object

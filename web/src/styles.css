@@ -303,7 +303,7 @@ code {
   color: var(--inv-color-text-secondary);
 }
 
-.pnl-unfinished {
+.pnl-open {
   padding-right: var(--inv-space-sm);
   color: var(--inv-color-text-secondary);
   font-size: 12px;
@@ -344,5 +344,140 @@ code {
   .pnl-row th {
     min-width: 0;
     max-width: 44vw;
+  }
+}
+
+/* Дашборд: выручка во всю ширину, прибыли рядом. Цвет закреплён за годом: 0 — текущий,
+   1 — прошлый, 2 — позапрошлый; проверены на различимость, в том числе при дальтонизме. */
+.dash {
+  --dash-year-0: var(--inv-color-primary);
+  --dash-year-1: #8a94a6;
+  --dash-year-2: #9c5a1a;
+  --dash-year-open: color-mix(in srgb, var(--dash-year-0) 45%, var(--inv-color-surface));
+
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--inv-space-lg);
+}
+
+.dash > .ui-card {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.dash > .dash-series--operating_profit,
+.dash > .dash-series--net_profit {
+  grid-column: auto;
+}
+
+.dash-title {
+  margin: 0 0 var(--inv-space-sm);
+  font-size: var(--inv-font-size-lg);
+  font-weight: 600;
+}
+
+.dash-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-xs) var(--inv-space-md);
+  margin: 0 0 var(--inv-space-md);
+}
+
+.dash-value {
+  font-size: 28px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dash-chart {
+  width: 100%;
+  height: 260px;
+}
+
+.dash-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--inv-space-xs) var(--inv-space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dash-key::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--inv-space-sm);
+  border-radius: 2px;
+  background: var(--dash-year-0);
+}
+
+.dash-key--1::before {
+  background: var(--dash-year-1);
+}
+
+.dash-key--2::before {
+  background: var(--dash-year-2);
+}
+
+.dash-key--open::before {
+  background: var(--dash-year-open);
+}
+
+.dash-readout {
+  padding: var(--inv-space-sm) var(--inv-space-md);
+  border: 1px solid var(--inv-color-border);
+  border-radius: var(--inv-radius);
+  background: var(--inv-color-surface);
+  white-space: nowrap;
+}
+
+/* Заметная линия — между показателями, тонкая — между годами одного показателя. */
+.dash-months .pnl-amount {
+  border-left: 1px solid var(--inv-color-border);
+}
+
+.dash-months .dash-group {
+  border-left: 2px solid var(--dash-year-1);
+}
+
+.dash-months [scope='colgroup'] {
+  text-align: center;
+}
+
+.dash-months th:first-child:not(.pnl-amount) {
+  position: sticky;
+  left: 0;
+}
+
+/* Край закреплённой колонки: без него обрезанная сумма под ней читалась бы как целая. Не рамка и
+   не тень: при слитых рамках таблицы они за ячейкой не едут. */
+.dash-months th:first-child:not(.pnl-amount)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  /* Ложится на рамку соседней колонки, пока таблица не прокручена. */
+  right: -2px;
+  bottom: 0;
+  width: 2px;
+  background: var(--dash-year-1);
+}
+
+.dash-months tbody th {
+  background: var(--inv-color-surface);
+  font-weight: 400;
+}
+
+.dash-months tfoot :is(th, td) {
+  background: var(--inv-color-surface);
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+@media (max-width: 1000px) {
+  .dash {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

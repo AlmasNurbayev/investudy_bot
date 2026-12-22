@@ -102,8 +102,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Выручка и прибыль компании помесячно, этот год и прошлый
-         * @description Месяцы с января по текущий и те же месяцы прошлого года, по всей
+         * Выручка и прибыль компании помесячно за три последних года
+         * @description Месяцы с января по текущий и те же месяцы двух прошлых лет, по всей
          *     компании — одинаково для всех ролей, руководителю отдела тоже.
          *     Считает тот же движок, что `/api/pnl`.
          */
@@ -365,25 +365,43 @@ export interface components {
         };
         Dashboard: {
             snapshot: components["schemas"]["SnapshotRef"];
-            year: number;
-            previous_year: number;
+            /** @description Три последних года, от старого к новому; последний — текущий. */
+            years: components["schemas"]["DashboardYear"][];
             months: components["schemas"]["DashboardMonth"][];
             /**
-             * @description Сколько первых месяцев вошло в `current_total` и `previous_total`:
-             *     все, кроме текущего. В январе — 0, итоги тогда нулевые.
+             * @description Сколько первых месяцев вошло в `total`: только закрытые. В начале
+             *     года — 0, итоги тогда нулевые.
              */
             total_months: number;
+            /**
+             * @description Через сколько дней после конца месяц считается закрытым: до этого
+             *     за него ещё вносят проводки.
+             * @example 20
+             */
+            closing_days: number;
             series: components["schemas"]["DashboardSeries"][];
             /** @description В этих месяцах есть неразмеченные статьи — цифры неполные. */
             incomplete: boolean;
+        };
+        DashboardYear: {
+            /** @example 2026 */
+            year: number;
+            /**
+             * @description За эти месяцы года есть проводки. false — год не загружен, и его нули
+             *     в рядах не означают нулевой выручки.
+             */
+            has_data: boolean;
         };
         DashboardMonth: {
             /** @example 11 */
             month: number;
             /** @example Ноя */
             title: string;
-            /** @description Текущий месяц года `year` — не закончен, с прошлым годом напрямую не сравнивать. */
-            partial: boolean;
+            /**
+             * @description Месяц закрыт. false — в последнем из `years` проводки за него ещё
+             *     вносят, с прошлыми годами напрямую не сравнивать.
+             */
+            closed: boolean;
         };
         DashboardSeries: {
             /**
@@ -392,12 +410,15 @@ export interface components {
              */
             code: "revenue" | "operating_profit" | "net_profit";
             title: string;
-            /** @description Суммы этого года в порядке `months`. */
-            current: components["schemas"]["Money"][];
-            /** @description Суммы прошлого года в порядке `months`. */
-            previous: components["schemas"]["Money"][];
-            current_total: components["schemas"]["Money"];
-            previous_total: components["schemas"]["Money"];
+            /** @description В порядке `years` дашборда. */
+            years: components["schemas"]["DashboardYearValues"][];
+        };
+        DashboardYearValues: {
+            /** @example 2026 */
+            year: number;
+            /** @description Суммы в порядке `months`. */
+            values: components["schemas"]["Money"][];
+            total: components["schemas"]["Money"];
         };
         IDs: number[];
         /** @description Проводка листа ДДС. Поле отсутствует — ячейка в листе пустая. */
@@ -481,6 +502,11 @@ export interface components {
              *     viewer из старой таблицы бота): last_line тогда ничего не значит.
              */
             has_report: boolean;
+            /**
+             * @description Видны неразмеченные статьи. Остальным сайт не говорит и о том, что
+             *     отчёт неполон (`incomplete`): исправить разметку они не могут.
+             */
+            sees_unmapped: boolean;
             /** @description Код последней видимой строки ОПиУ, включительно; нет поля — видны все. */
             last_line?: string | null;
         };
@@ -521,6 +547,11 @@ export interface components {
              * @description Не включительно.
              */
             to: string;
+            /**
+             * @description Период закрыт: после его конца прошёл срок закрытия (настройка
+             *     `closing_days`). false — проводки за него ещё вносят, цифры неполные.
+             */
+            closed: boolean;
         };
         PnlNode: {
             /** @enum {string} */

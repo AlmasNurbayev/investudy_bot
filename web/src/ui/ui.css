@@ -370,6 +370,12 @@ html:has(.ui-modal-overlay) * {
   cursor: not-allowed;
 }
 
+.ui-checkboxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--inv-space-sm) var(--inv-space-lg);
+}
+
 /* --- Выбор из списка --- */
 .ui-select__button {
   display: flex;

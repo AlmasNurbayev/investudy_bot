@@ -130,7 +130,7 @@ WHERE key = 'closed_reports';
 
 ## Настройки сайта
 
-Живут в `settings` (миграция `000004`) под двумя ключами. Читаются на каждом
+Живут в `settings` (миграции `000004` и `000006`) под тремя ключами. Читаются на каждом
 использовании (вход, продление сессии, заведение пароля, запрос отчёта), поэтому
 **перезапуск не нужен**: новое значение действует со следующего обращения. Уже
 выданные сессии держатся до своего `expires_at`, пока их не продлят.
@@ -143,10 +143,11 @@ WHERE key = 'closed_reports';
 | `auth` | `min_password_length`  |  10 | минимальная длина пароля при заведении и смене                |
 | `pnl`  | `default_months`       |   6 | месяцев в отчёте, когда колонки не выбраны                    |
 | `pnl`  | `max_columns`          |  12 | потолок колонок отчёта (его же получает фронт в `max_columns`) |
+| `periods` | `closing_days`      |  20 | дней после конца периода до его закрытия; 0 — закрыт сразу    |
 
 ```sql
 -- посмотреть
-SELECT key, value FROM settings WHERE key IN ('auth', 'pnl');
+SELECT key, value FROM settings WHERE key IN ('auth', 'pnl', 'periods');
 
 -- поменять (значение целиком, все поля)
 UPDATE settings
@@ -157,6 +158,10 @@ WHERE key = 'auth';
 UPDATE settings
 SET value = '{"default_months": 6, "max_columns": 18}', updated_at = now()
 WHERE key = 'pnl';
+
+UPDATE settings
+SET value = '{"closing_days": 15}', updated_at = now()
+WHERE key = 'periods';
 ```
 
 **Если строки нет или поле пустое/меньше 1**, код берёт значение по умолчанию и пишет

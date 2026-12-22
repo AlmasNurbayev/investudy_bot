@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"investudy_bot/internal/api/handler"
 	"investudy_bot/internal/api/oas"
 	"investudy_bot/internal/auth"
+	"investudy_bot/internal/lib/period"
 	"investudy_bot/internal/model"
 	"investudy_bot/internal/report"
 	"investudy_bot/internal/repository"
@@ -417,6 +419,26 @@ func TestPnlLimitsFromSettings(t *testing.T) {
 		t.Fatalf("по умолчанию: %d, max_columns=%d, колонок %d", code, r.MaxColumns, len(r.Columns))
 	}
 
+	// Срок закрытия — 20 дней (сид миграции), при 0 период закрыт сразу.
+	now := time.Now()
+	last := now.AddDate(0, 0, -now.Day()) // последний день прошлого месяца
+	closed := func() []bool {
+		_, r := report("?cols=2020-01," + last.Format("2006-01") + "," + now.Format("2006-01"))
+		out := make([]bool, len(r.Columns))
+		for i, c := range r.Columns {
+			out[i] = c.Closed
+		}
+
+		return out
+	}
+	if got, want := closed(), []bool{true, now.Day() > 20, false}; !slices.Equal(got, want) {
+		t.Errorf("закрыты %v, ждали %v", got, want)
+	}
+	e.setSetting("periods", `{"closing_days": 0}`)
+	if got := closed(); !slices.Equal(got, []bool{true, true, false}) {
+		t.Errorf("срок 0: закрыты %v", got)
+	}
+
 	e.setSetting("pnl", `{"default_months": 3, "max_columns": 2}`)
 
 	if code, r := report(""); code != http.StatusOK || r.MaxColumns != 2 || len(r.Columns) != 2 {
@@ -497,7 +519,7 @@ func TestLoginResponse(t *testing.T) {
 	if me.Division == nil || me.Division.Name != "отдел продаж" || int64(me.Division.Id) != e.sales {
 		t.Errorf("подразделение в ответе входа: %+v", me.Division)
 	}
-	if me.IsAdmin || !me.HasReport || me.LastLine == nil || *me.LastLine != "1" {
+	if me.IsAdmin || !me.HasReport || me.SeesUnmapped || me.LastLine == nil || *me.LastLine != "1" {
 		t.Errorf("права в ответе входа: %+v", me)
 	}
 
@@ -540,7 +562,7 @@ func TestAuthRequired(t *testing.T) {
 	cookie := e.login("cfo")
 
 	me := decode[oas.Me](t, e.do(http.MethodGet, "/api/me", cookie, nil))
-	if me.Role != oas.Cfo || !me.IsAdmin || !me.HasReport || me.LastLine != nil {
+	if me.Role != oas.Cfo || !me.IsAdmin || !me.HasReport || !me.SeesUnmapped || me.LastLine != nil {
 		t.Errorf("me: %+v", me)
 	}
 
@@ -905,14 +927,24 @@ func TestDashboardSameForAllRoles(t *testing.T) {
 	}
 
 	n := int(now.Month())
-	if len(d.Months) != n || !d.Months[n-1].Partial || d.TotalMonths != n-1 || d.Year != now.Year() || !d.Incomplete {
+	closed := 0
+	for _, m := range period.YearMonths(now.Year(), n) {
+		if m.Closed(now, 20) {
+			closed++
+		}
+	}
+	if len(d.Months) != n || d.Months[n-1].Closed || d.TotalMonths != closed || d.ClosingDays != 20 || !d.Incomplete ||
+		len(d.Years) != 3 || d.Years[2] != (oas.DashboardYear{Year: now.Year(), HasData: true}) || d.Years[1].HasData {
 		t.Fatalf("дашборд: %+v", d)
 	}
 
 	want := map[oas.DashboardSeriesCode]string{"revenue": "1700.00", "operating_profit": "1150.00", "net_profit": "1170.00"}
 	for _, s := range d.Series {
-		if len(s.Current) != n || len(s.Previous) != n || s.Current[n-1] != want[s.Code] ||
-			s.CurrentTotal != "0.00" || s.Previous[n-1] != "0.00" {
+		if len(s.Years) != 3 {
+			t.Fatalf("%s: лет %d", s.Code, len(s.Years))
+		}
+		if current, previous := s.Years[2], s.Years[1]; len(current.Values) != n || len(previous.Values) != n ||
+			current.Values[n-1] != want[s.Code] || current.Total != "0.00" || previous.Values[n-1] != "0.00" {
 			t.Errorf("%s: %+v, текущий месяц ждали %s", s.Code, s, want[s.Code])
 		}
 	}

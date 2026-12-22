@@ -25,26 +25,31 @@ func (h *Handler) GetDashboard(ctx context.Context, req oas.GetDashboardRequestO
 	}
 
 	out := oas.GetDashboard200JSONResponse{
-		Snapshot:     snapshotRef(res.Snapshot, res.Stale),
-		Year:         res.Year,
-		PreviousYear: res.Year - 1,
-		Months:       make([]oas.DashboardMonth, res.Months),
-		TotalMonths:  res.TotalMonths,
-		Series:       make([]oas.DashboardSeries, len(res.Series)),
-		Incomplete:   res.Incomplete,
+		Snapshot:    snapshotRef(res.Snapshot, res.Stale),
+		Years:       make([]oas.DashboardYear, len(res.Years)),
+		Months:      make([]oas.DashboardMonth, res.Months),
+		TotalMonths: res.TotalMonths,
+		ClosingDays: res.ClosingDays,
+		Series:      make([]oas.DashboardSeries, len(res.Series)),
+		Incomplete:  res.Incomplete,
+	}
+
+	for i, y := range res.Years {
+		out.Years[i] = oas.DashboardYear{Year: y.Year, HasData: y.HasData}
 	}
 
 	for i := range out.Months {
 		m := time.Month(i + 1)
-		out.Months[i] = oas.DashboardMonth{Month: i + 1, Title: period.ShortMonth(m), Partial: i+1 == res.Months}
+		out.Months[i] = oas.DashboardMonth{Month: i + 1, Title: period.ShortMonth(m), Closed: i < res.TotalMonths}
 	}
 
 	for i, s := range res.Series {
-		out.Series[i] = oas.DashboardSeries{
-			Code: oas.DashboardSeriesCode(s.Code), Title: s.Title,
-			Current: values(s.Current), Previous: values(s.Previous),
-			CurrentTotal: money.Decimal(s.CurrentTotal), PreviousTotal: money.Decimal(s.PreviousTotal),
+		years := make([]oas.DashboardYearValues, len(s.Years))
+		for j, y := range s.Years {
+			years[j] = oas.DashboardYearValues{Year: res.Years[j].Year, Values: values(y.Values), Total: money.Decimal(y.Total)}
 		}
+
+		out.Series[i] = oas.DashboardSeries{Code: oas.DashboardSeriesCode(s.Code), Title: s.Title, Years: years}
 	}
 
 	return out, nil

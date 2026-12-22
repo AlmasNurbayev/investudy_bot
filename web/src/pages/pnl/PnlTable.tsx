@@ -5,7 +5,7 @@ import { formatMoney, formatMoneyShort, isZero } from '@/money'
 import { Button } from '@/ui/Button'
 import { Select } from '@/ui/Select'
 
-import { isUnfinished, periodsOfYear, periodTitle, yearChoices, type Columns } from './periods'
+import { periodsOfYear, periodTitle, yearChoices, type Columns } from './periods'
 import type { TransactionQuery } from './queries'
 import { TransactionsModal, type Cell } from './TransactionsModal'
 
@@ -109,7 +109,7 @@ export function PnlTable({ report, columns, today, loading, onColumnsChange }: {
             {columns.keys.map((key, i) => (
               <th key={key} scope="col">
                 <ColumnSelect columns={columns} position={i} today={today} onChange={onColumnsChange} />
-                {isUnfinished(columns.grain, key, today) && <div className="pnl-unfinished">не закончен</div>}
+                {report.columns[positions[i]!]?.closed === false && <div className="pnl-open">не закрыт</div>}
               </th>
             ))}
           </tr>

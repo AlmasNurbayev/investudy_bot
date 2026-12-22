@@ -309,6 +309,10 @@ func TestAuthSettingsComeFromMigration(t *testing.T) {
 		t.Errorf("pnl = %+v, %v; ждали 6 и 12 из миграции", pnlCfg, err)
 	}
 
+	if p, err := reader.PeriodSettings(ctx); err != nil || p.ClosingDays == nil || *p.ClosingDays != 20 {
+		t.Errorf("periods = %+v, %v; ждали 20 из миграции", p, err)
+	}
+
 	// Тестовая база общая: строку возвращаем в любом исходе.
 	t.Cleanup(func() {
 		_, _ = conn.Exec(ctx, `INSERT INTO settings (key, value, description) VALUES
