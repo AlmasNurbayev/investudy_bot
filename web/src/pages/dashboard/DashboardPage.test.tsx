@@ -11,7 +11,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const month = (n: number, title: string, closed = true) => ({ month: n, title, closed })
+const month = (n: number, title: string, closed = true, started = true) => ({ month: n, title, started, closed })
 const year = (n: number, values: string[], total: string) => ({ year: n, values, total })
 
 function mockDashboard(over: Partial<Dashboard> = {}) {
@@ -104,12 +104,12 @@ it('месяц кончился, но не закрыт: в итоги не вх
   expect(screen.getByRole('row', { name: /^Итого Янв / })).toBeTruthy()
 })
 
-it('пока январь не закрыт, объясняет, где новый год', async () => {
+it('пока прошлый декабрь не закрыт, объясняет, где новый год', async () => {
   // 1 января по Алматы, хотя в UTC ещё старый год.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T20:00:00Z') })
   mockDashboard()
   const { unmount } = renderApp(<DashboardPage me={admin} />)
-  expect(await screen.findByText(/2027 год появится здесь, когда закроется январь/)).toBeTruthy()
+  expect(await screen.findByText(/2027 год появится здесь, когда закроется декабрь/)).toBeTruthy()
   unmount()
 
   vi.setSystemTime(new Date('2026-12-31T18:00:00Z'))
@@ -118,11 +118,26 @@ it('пока январь не закрыт, объясняет, где новы
   expect(screen.queryByText(/появится здесь/)).toBeNull()
 })
 
+it('прошлые годы — целиком, у текущего будущие месяцы пустые, а не нулевые', async () => {
+  mockDashboard({
+    months: [month(1, 'Янв', false), month(2, 'Фев', false, false)],
+    total_months: 0,
+    series: [{ code: 'revenue', title: 'Выручка', years: [year(2025, ['10.00', '20.00'], '0.00'), year(2026, ['30.00'], '0.00')] }],
+  })
+  renderApp(<DashboardPage me={admin} />)
+
+  expect(await screen.findByText('Янв 2026 — не закрыт')).toBeTruthy()
+  expect(cells('Фев')).toEqual(['20', '—'])
+  // О неначавшемся месяце «не закрыт» не говорится.
+  expect(screen.getByRole('rowheader', { name: 'Фев' })).toBeTruthy()
+})
+
 it('без закрытых месяцев итогов нет', async () => {
   mockDashboard({ months: [month(1, 'Янв', false)], total_months: 0 })
   renderApp(<DashboardPage me={admin} />)
 
   expect(await screen.findByRole('region', { name: 'По месяцам' })).toBeTruthy()
+  expect(screen.getByText(/Итоги появятся, когда закроется январь\./)).toBeTruthy()
   expect(screen.queryByText(/Итого|2026 к 2025/)).toBeNull()
 })
 

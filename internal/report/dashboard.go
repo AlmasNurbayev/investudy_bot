@@ -24,7 +24,8 @@ type Series struct {
 
 // YearValues — показатель за один год.
 type YearValues struct {
-	// Values — суммы по месяцам.
+	// Values — суммы по месяцам: все 12, у последнего года — только начавшиеся.
+	// Ноль за будущий месяц выглядел бы настоящей суммой.
 	Values []pgtype.Numeric
 	// Total — итог с начала года за закрытые месяцы.
 	Total pgtype.Numeric
@@ -41,6 +42,8 @@ type DashboardYear struct {
 // dashboardYears — сколько последних лет отдаётся; какие показать, выбирают на сайте.
 const dashboardYears = 3
 
+const monthsInYear = 12
+
 // dashboardSeries — ряды дашборда (решение 13 плана).
 func dashboardSeries() []Series {
 	return []Series{
@@ -50,16 +53,15 @@ func dashboardSeries() []Series {
 	}
 }
 
-// Dashboard — ряды по компании с января по текущий месяц, а пока январь не
-// закрыт — за весь прошлый год.
+// Dashboard — ряды по компании: прошлые годы целиком, текущий — по текущий месяц.
 type Dashboard struct {
 	Snapshot model.Snapshot
 	Stale    bool
 	// Years — от старого к новому, последний — показываемый: текущий или, пока
-	// январь не закрыт, прошлый.
+	// не закрыт прошлый декабрь, прошлый.
 	Years []DashboardYear
-	// Months — сколько месяцев в рядах.
-	Months int
+	// Started — сколько месяцев последнего года началось.
+	Started int
 	// TotalMonths — сколько первых месяцев закрыто и вошло в итоги. У остальных
 	// в последнем из Years проводки ещё вносят.
 	TotalMonths int
@@ -91,26 +93,33 @@ func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time
 		return Dashboard{}, err
 	}
 
-	year, months := now.Year(), int(now.Month())
-	// До закрытия января в новом году показать нечего: ни итогов, ни сравнения,
-	// а декабрь, который ещё закрывают, пропал бы с дашборда.
-	if !period.YearMonths(year, 1)[0].Closed(now, closingDays) {
-		year, months = year-1, 12
+	year, started := now.Year(), int(now.Month())
+	// Пока декабрь закрывают, он нужен на дашборде вместе со своим годом. Дальше —
+	// новый год, хотя итогов в нём ещё нет: видна должна быть текущая выручка.
+	if !period.YearMonths(year-1, monthsInYear)[monthsInYear-1].Closed(now, closingDays) {
+		year, started = year-1, monthsInYear
 	}
 
 	// Прошлые годы на это не влияют: те же месяцы у них давно закрыты.
 	closed := 0
-	for _, m := range period.YearMonths(year, months) {
+	for _, m := range period.YearMonths(year, started) {
 		if m.Closed(now, closingDays) {
 			closed++
 		}
 	}
 
 	years := make([]DashboardYear, dashboardYears)
-	// Все годы — одним запросом: месяцы первого, за ними второго и так далее.
-	ranges := make([]period.Range, 0, dashboardYears*months)
+	// Все годы — одним запросом: 12 месяцев первого, за ними второго, а у
+	// последнего — только начавшиеся.
+	ranges := make([]period.Range, 0, dashboardYears*monthsInYear)
 	for i := range years {
 		years[i].Year = year - dashboardYears + 1 + i
+
+		months := monthsInYear
+		if years[i].Year == year {
+			months = started
+		}
+
 		ranges = append(ranges, period.YearMonths(years[i].Year, months)...)
 	}
 
@@ -120,7 +129,7 @@ func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time
 	}
 
 	for _, f := range facts {
-		years[f.Col/months].HasData = true
+		years[f.Col/monthsInYear].HasData = true
 	}
 
 	// Тем же движком, что и отчёт: цифры дашборда и ОПиУ обязаны сходиться.
@@ -135,7 +144,7 @@ func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time
 	}
 
 	out := Dashboard{
-		Snapshot: current, Stale: stale, Years: years, Months: months, TotalMonths: closed, ClosingDays: closingDays,
+		Snapshot: current, Stale: stale, Years: years, Started: started, TotalMonths: closed, ClosingDays: closingDays,
 		Series: dashboardSeries(), Incomplete: len(rep.Unmapped) > 0,
 	}
 
@@ -160,7 +169,7 @@ func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time
 
 		sr.Years = make([]YearValues, len(years))
 		for y := range sr.Years {
-			v := values[y*months : (y+1)*months]
+			v := values[y*monthsInYear : min((y+1)*monthsInYear, len(values))]
 			// Незакрытые месяцы не в счёт: с ними этот год проигрывал бы прошлым,
 			// у которых те же месяцы полные.
 			sr.Years[y] = YearValues{Values: v, Total: money.Sum(v[:out.TotalMonths])}

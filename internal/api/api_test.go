@@ -904,10 +904,10 @@ func TestDashboardSameForAllRoles(t *testing.T) {
 	e.user("head", access.DivisionHead, e.sales, false)
 
 	// Данные стенда — за март 2026; переносятся в последний месяц дашборда, чтобы
-	// тест не зависел от даты запуска: до закрытия января это прошлый декабрь.
+	// тест не зависел от даты запуска: пока не закрыт прошлый декабрь, это он.
 	now := time.Now()
 	year, n := now.Year(), int(now.Month())
-	if !period.YearMonths(year, 1)[0].Closed(now, 20) {
+	if !period.YearMonths(year-1, 12)[11].Closed(now, 20) {
 		year, n = year-1, 12
 	}
 	month := time.Date(year, time.Month(n), 1, 0, 0, 0, 0, time.UTC)
@@ -936,7 +936,7 @@ func TestDashboardSameForAllRoles(t *testing.T) {
 			closed++
 		}
 	}
-	if len(d.Months) != n || d.Months[n-1].Closed != (closed == n) || d.TotalMonths != closed || d.ClosingDays != 20 || !d.Incomplete ||
+	if len(d.Months) != 12 || !d.Months[n-1].Started || d.Months[11].Started != (n == 12) || d.Months[n-1].Closed != (closed == n) || d.TotalMonths != closed || d.ClosingDays != 20 || !d.Incomplete ||
 		len(d.Years) != 3 || d.Years[2] != (oas.DashboardYear{Year: year, HasData: true}) || d.Years[1].HasData {
 		t.Fatalf("дашборд: %+v", d)
 	}
@@ -946,16 +946,16 @@ func TestDashboardSameForAllRoles(t *testing.T) {
 		if len(s.Years) != 3 {
 			t.Fatalf("%s: лет %d", s.Code, len(s.Years))
 		}
-		if current, previous := s.Years[2], s.Years[1]; len(current.Values) != n || len(previous.Values) != n ||
+		if current, previous := s.Years[2], s.Years[1]; len(current.Values) != n || len(previous.Values) != 12 ||
 			current.Values[n-1] != want[s.Code] || (current.Total == "0.00") == (closed == n) || previous.Values[n-1] != "0.00" {
 			t.Errorf("%s: %+v, текущий месяц ждали %s", s.Code, s, want[s.Code])
 		}
 	}
 
-	// Январь не закрыт (срок заведомо длиннее года) — весь прошлый год.
+	// Прошлый декабрь не закрыт (срок заведомо длиннее года) — весь прошлый год.
 	e.setSetting("periods", `{"closing_days": 400}`)
-	if d = get(cfo); len(d.Months) != 12 || d.Years[2].Year != now.Year()-1 || d.ClosingDays != 400 {
-		t.Errorf("до закрытия января: %+v", d)
+	if d = get(cfo); len(d.Series[0].Years[2].Values) != 12 || d.Years[2].Year != now.Year()-1 || d.ClosingDays != 400 {
+		t.Errorf("до закрытия декабря: %+v", d)
 	}
 
 	if _, err := e.pool.Exec(context.Background(), `UPDATE users SET role = 'viewer' WHERE login = 'cfo'`); err != nil {

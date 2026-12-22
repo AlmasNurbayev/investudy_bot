@@ -154,8 +154,8 @@ paths:
       operationId: getDashboard
       summary: Выручка и прибыль компании помесячно за три последних года
       description: |
-        Месяцы с января по текущий и те же месяцы двух прошлых лет, а пока
-        январь не закрыт — весь прошлый год и два года до него. По всей
+        Текущий год — по текущий месяц, два прошлых — целиком; пока не закрыт
+        прошлый декабрь — прошлый год и два года до него. По всей
         компании — одинаково для всех ролей, руководителю отдела тоже.
         Считает тот же движок, что `/api/pnl`.
       parameters:
@@ -671,8 +671,8 @@ components:
           $ref: '#/components/schemas/SnapshotRef'
         years:
           description: |
-            Три года, от старого к новому; последний — текущий, а пока январь не
-            закрыт — прошлый.
+            Три года, от старого к новому; последний — текущий, а пока не закрыт
+            декабрь прошлого — прошлый.
           type: array
           items:
             $ref: '#/components/schemas/DashboardYear'
@@ -682,7 +682,8 @@ components:
             $ref: '#/components/schemas/DashboardMonth'
         total_months:
           description: |
-            Сколько первых месяцев вошло в `total`: только закрытые.
+            Сколько первых месяцев вошло в `total`: только закрытые. До закрытия
+            января — 0, итоги тогда нулевые.
           type: integer
         closing_days:
           description: |
@@ -713,7 +714,7 @@ components:
 
     DashboardMonth:
       type: object
-      required: [month, title, closed]
+      required: [month, title, started, closed]
       properties:
         month:
           type: integer
@@ -721,6 +722,9 @@ components:
         title:
           type: string
           example: Ноя
+        started:
+          description: Месяц последнего из `years` начался. false — сумм за него ещё нет.
+          type: boolean
         closed:
           description: |
             Месяц закрыт. false — в последнем из `years` проводки за него ещё
@@ -751,7 +755,9 @@ components:
           type: integer
           example: 2026
         values:
-          description: Суммы в порядке `months`.
+          description: |
+            Суммы в порядке `months`: все 12, у последнего года — только начавшиеся
+            месяцы.
           type: array
           items:
             $ref: '#/components/schemas/Money'

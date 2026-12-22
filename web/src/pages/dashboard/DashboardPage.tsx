@@ -61,10 +61,10 @@ export default function DashboardPage({ me }: { me: Me }) {
         />
         <p className="ui-muted">
           Цифры по всей компании, в тенге. Загружено {formatDateTime(data.snapshot.taken_at)}.
-          {range && ` Итоги — за закрытые месяцы, ${range}.`}
+          {range ? ` Итоги — за закрытые месяцы, ${range}.` : ' Итоги появятся, когда закроется январь.'}
           {data.closing_days > 0 && ` Месяц закрывается через ${data.closing_days} дн. после его конца.`}
           {/* В начале года сервер ещё показывает прошлый. */}
-          {thisYear > currentYear && ` ${thisYear} год появится здесь, когда закроется январь.`}
+          {thisYear > currentYear && ` ${thisYear} год появится здесь, когда закроется декабрь.`}
         </p>
         {data.snapshot.stale && <StaleAlert />}
         {data.incomplete && me.sees_unmapped && (
@@ -182,7 +182,7 @@ function MonthsCard({ data, range, currentYear }: PartProps) {
                 <tr key={m.month}>
                   <th scope="row">
                     {m.title}
-                    {!m.closed && hasCurrent && <span className="ui-muted"> (не закрыт)</span>}
+                    {m.started && !m.closed && hasCurrent && <span className="ui-muted"> (не закрыт)</span>}
                   </th>
                   {row((y) => y.values[i] ?? '')}
                 </tr>

@@ -7,10 +7,10 @@ interface Point {
   title: string
   years: {
     year: number
-    /** Точная сумма — для подсказки. */
-    value: string
+    /** Точная сумма — для подсказки; null — месяц ещё не начался. */
+    value: string | null
     /** Высота столбца. Единственное место, где сумма становится числом: на пиксели точности хватает. */
-    height: number
+    height: number | null
     /** Цвет года: 0 — текущий, 1 — прошлый, 2 — позапрошлый, open — незакрытый месяц. */
     tone: string
   }[]
@@ -24,11 +24,12 @@ export function YearChart({ months, series, currentYear }: { months: Dashboard['
   const points = months.map((m, i): Point => ({
     title: m.title,
     years: series.years.map(({ year, values }) => {
-      const value = values[i] ?? '0'
-      return { year, value, height: Number(value), tone: !m.closed && year === currentYear ? 'open' : String(currentYear - year) }
+      const value = values[i] ?? null
+      const tone = !m.closed && year === currentYear ? 'open' : String(currentYear - year)
+      return { year, value, height: value === null ? null : Number(value), tone }
     }),
   }))
-  const open = series.years.some((y) => y.year === currentYear) ? months.filter((m) => !m.closed).map((m) => m.title) : []
+  const open = series.years.some((y) => y.year === currentYear) ? months.filter((m) => m.started && !m.closed).map((m) => m.title) : []
 
   return (
     <>
@@ -71,12 +72,18 @@ function Readout({ active, payload }: TooltipContentProps) {
   return (
     <div className="dash-readout">
       <div className="ui-muted">{point.title}</div>
-      {point.years.map((y) => (
-        <div key={y.year} className={`dash-key dash-key--${y.tone}`}>
-          <strong>{formatMoneyShort(y.value)}</strong> {y.year}
-          {y.tone === 'open' && ', не закрыт'}
-        </div>
-      ))}
+      {point.years.map((y) =>
+        y.value === null ? (
+          <div key={y.year} className="ui-muted">
+            {y.year} — ещё не начался
+          </div>
+        ) : (
+          <div key={y.year} className={`dash-key dash-key--${y.tone}`}>
+            <strong>{formatMoneyShort(y.value)}</strong> {y.year}
+            {y.tone === 'open' && ', не закрыт'}
+          </div>
+        ),
+      )}
     </div>
   )
 }

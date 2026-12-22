@@ -103,8 +103,8 @@ export interface paths {
         };
         /**
          * Выручка и прибыль компании помесячно за три последних года
-         * @description Месяцы с января по текущий и те же месяцы двух прошлых лет, а пока
-         *     январь не закрыт — весь прошлый год и два года до него. По всей
+         * @description Текущий год — по текущий месяц, два прошлых — целиком; пока не закрыт
+         *     прошлый декабрь — прошлый год и два года до него. По всей
          *     компании — одинаково для всех ролей, руководителю отдела тоже.
          *     Считает тот же движок, что `/api/pnl`.
          */
@@ -367,12 +367,15 @@ export interface components {
         Dashboard: {
             snapshot: components["schemas"]["SnapshotRef"];
             /**
-             * @description Три года, от старого к новому; последний — текущий, а пока январь не
-             *     закрыт — прошлый.
+             * @description Три года, от старого к новому; последний — текущий, а пока не закрыт
+             *     декабрь прошлого — прошлый.
              */
             years: components["schemas"]["DashboardYear"][];
             months: components["schemas"]["DashboardMonth"][];
-            /** @description Сколько первых месяцев вошло в `total`: только закрытые. */
+            /**
+             * @description Сколько первых месяцев вошло в `total`: только закрытые. До закрытия
+             *     января — 0, итоги тогда нулевые.
+             */
             total_months: number;
             /**
              * @description Через сколько дней после конца месяц считается закрытым: до этого
@@ -398,6 +401,8 @@ export interface components {
             month: number;
             /** @example Ноя */
             title: string;
+            /** @description Месяц последнего из `years` начался. false — сумм за него ещё нет. */
+            started: boolean;
             /**
              * @description Месяц закрыт. false — в последнем из `years` проводки за него ещё
              *     вносят, с прошлыми годами напрямую не сравнивать.
@@ -417,7 +422,10 @@ export interface components {
         DashboardYearValues: {
             /** @example 2026 */
             year: number;
-            /** @description Суммы в порядке `months`. */
+            /**
+             * @description Суммы в порядке `months`: все 12, у последнего года — только начавшиеся
+             *     месяцы.
+             */
             values: components["schemas"]["Money"][];
             total: components["schemas"]["Money"];
         };

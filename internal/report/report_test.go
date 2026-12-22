@@ -391,13 +391,14 @@ func TestDashboard(t *testing.T) {
 	}
 	fact := func(col int, item, sum string) pnl.Fact { return pnl.Fact{Col: col, Item: item, Sum: num(t, sum)} }
 
-	// Март: колонки 0–2 — 2024 (не загружен), 3–5 — 2025, 6–8 — 2026.
+	// Март: колонки 0–11 — 2024 (не загружен), 12–23 — 2025, 24–26 — 2026.
 	reader := &readerStub{snapshots: []model.Snapshot{snap(2, 0), snap(1, 10)}, structure: &structure, facts: []pnl.Fact{
-		fact(6, "доходы", "1000"), fact(6, "возврат доходов", "-100"), fact(6, "админ. расходы", "-300"), fact(6, "прочие расходы", "-50.50"),
-		fact(7, "доходы", "500"),
-		fact(8, "доходы", "70"),
-		fact(3, "доходы", "10"),
-		fact(5, "доходы", "9000"), fact(5, "админ. расходы", "-1"),
+		fact(24, "доходы", "1000"), fact(24, "возврат доходов", "-100"), fact(24, "админ. расходы", "-300"), fact(24, "прочие расходы", "-50.50"),
+		fact(25, "доходы", "500"),
+		fact(26, "доходы", "70"),
+		fact(12, "доходы", "10"),
+		fact(14, "доходы", "9000"), fact(14, "админ. расходы", "-1"),
+		fact(23, "доходы", "77"),
 	}}
 	svc, ctx := New(reader), context.Background()
 
@@ -407,20 +408,22 @@ func TestDashboard(t *testing.T) {
 	}
 
 	day := func(y int, m time.Month) time.Time { return time.Date(y, m, 1, 0, 0, 0, 0, time.UTC) }
-	if len(reader.gotCols) != 9 || reader.gotDivision != 0 ||
-		!reader.gotCols[0].From.Equal(day(2024, 1)) || !reader.gotCols[2].To.Equal(day(2024, 4)) ||
-		!reader.gotCols[3].From.Equal(day(2025, 1)) || !reader.gotCols[8].To.Equal(day(2026, 4)) {
+	if len(reader.gotCols) != 27 || reader.gotDivision != 0 ||
+		!reader.gotCols[0].From.Equal(day(2024, 1)) || !reader.gotCols[11].To.Equal(day(2025, 1)) ||
+		!reader.gotCols[12].From.Equal(day(2025, 1)) || !reader.gotCols[26].To.Equal(day(2026, 4)) {
 		t.Errorf("колонки: %+v", reader.gotCols)
 	}
 	years := []DashboardYear{{Year: 2024}, {Year: 2025, HasData: true}, {Year: 2026, HasData: true}}
-	if !slices.Equal(d.Years, years) || d.Months != 3 || d.TotalMonths != 2 || !d.Stale || d.Incomplete || reader.gotSnapshot != 1 {
+	if !slices.Equal(d.Years, years) || d.Started != 3 || d.TotalMonths != 2 || !d.Stale || d.Incomplete || reader.gotSnapshot != 1 {
 		t.Errorf("дашборд: %+v", d)
 	}
 
+	// Прошлые годы — все 12 месяцев, но в итоги и у них идут только два закрытых.
+	empty, rest := strings.Repeat("0.00 ", 11), " "+strings.Repeat("0.00 ", 8)
 	want := map[string]string{
-		"revenue":          "0.00 0.00 0.00 = 0.00 | 10.00 0.00 9000.00 = 10.00 | 900.00 500.00 70.00 = 1400.00",
-		"operating_profit": "0.00 0.00 0.00 = 0.00 | 10.00 0.00 8999.00 = 10.00 | 600.00 500.00 70.00 = 1100.00",
-		"net_profit":       "0.00 0.00 0.00 = 0.00 | 10.00 0.00 8999.00 = 10.00 | 549.50 500.00 70.00 = 1049.50",
+		"revenue":          empty + "0.00 = 0.00 | 10.00 0.00 9000.00" + rest + "77.00 = 10.00 | 900.00 500.00 70.00 = 1400.00",
+		"operating_profit": empty + "0.00 = 0.00 | 10.00 0.00 8999.00" + rest + "77.00 = 10.00 | 600.00 500.00 70.00 = 1100.00",
+		"net_profit":       empty + "0.00 = 0.00 | 10.00 0.00 8999.00" + rest + "77.00 = 10.00 | 549.50 500.00 70.00 = 1049.50",
 	}
 	join := func(vs []pgtype.Numeric) string {
 		out := make([]string, len(vs))
@@ -450,7 +453,7 @@ func TestDashboard(t *testing.T) {
 	}
 
 	// Срок из настройки; 0 — месяц закрыт сразу, минус — значение из кода.
-	for days, want := range map[int]int{0: 2, -1: 1} {
+	for days, want := range map[int]int{0: 2, 40: 0, -1: 1} {
 		reader.periodCfg.ClosingDays = &days
 		if d, err = svc.Dashboard(ctx, 0, day(2026, 3)); err != nil || d.TotalMonths != want {
 			t.Errorf("срок %d: закрыто %d, ждали %d (%v)", days, d.TotalMonths, want, err)
@@ -458,21 +461,23 @@ func TestDashboard(t *testing.T) {
 	}
 	reader.periodCfg.ClosingDays = nil
 
-	// Январь не закрыт — весь прошлый год, и декабрь в нём ещё открыт до 21 января.
+	// До 21 января закрывают декабрь — показан весь прошлый год; дальше новый, но
+	// без итогов, пока 21 февраля не закроется январь.
 	reader.facts = nil
 	for _, c := range []struct {
-		now                  time.Time
-		year, months, closed int
+		now                   time.Time
+		year, started, closed int
 	}{
 		{day(2026, 1), 2025, 12, 11},
-		{time.Date(2026, time.January, 21, 0, 0, 0, 0, time.UTC), 2025, 12, 12},
-		{time.Date(2026, time.February, 20, 23, 0, 0, 0, time.UTC), 2025, 12, 12},
+		{time.Date(2026, time.January, 20, 23, 0, 0, 0, time.UTC), 2025, 12, 11},
+		{time.Date(2026, time.January, 21, 0, 0, 0, 0, time.UTC), 2026, 1, 0},
+		{time.Date(2026, time.February, 20, 23, 0, 0, 0, time.UTC), 2026, 2, 0},
 		{time.Date(2026, time.February, 21, 0, 0, 0, 0, time.UTC), 2026, 2, 1},
 	} {
-		if d, err = svc.Dashboard(ctx, 0, c.now); err != nil || d.Years[2].Year != c.year || d.Months != c.months || d.TotalMonths != c.closed {
-			t.Errorf("%s: %+v %v, ждали %d год, месяцев %d, закрыто %d", c.now, d, err, c.year, c.months, c.closed)
+		if d, err = svc.Dashboard(ctx, 0, c.now); err != nil || d.Years[2].Year != c.year || d.Started != c.started || d.TotalMonths != c.closed {
+			t.Errorf("%s: %+v %v, ждали %d год, месяцев %d, закрыто %d", c.now, d, err, c.year, c.started, c.closed)
 		}
-		if last := reader.gotCols[len(reader.gotCols)-1]; !last.To.Equal(day(c.year, time.Month(c.months)+1)) {
+		if last := reader.gotCols[len(reader.gotCols)-1]; !last.To.Equal(day(c.year, time.Month(c.started)+1)) {
 			t.Errorf("%s: последняя колонка до %s", c.now, last.To)
 		}
 	}

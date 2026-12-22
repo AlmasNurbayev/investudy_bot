@@ -27,7 +27,7 @@ func (h *Handler) GetDashboard(ctx context.Context, req oas.GetDashboardRequestO
 	out := oas.GetDashboard200JSONResponse{
 		Snapshot:    snapshotRef(res.Snapshot, res.Stale),
 		Years:       make([]oas.DashboardYear, len(res.Years)),
-		Months:      make([]oas.DashboardMonth, res.Months),
+		Months:      make([]oas.DashboardMonth, 12),
 		TotalMonths: res.TotalMonths,
 		ClosingDays: res.ClosingDays,
 		Series:      make([]oas.DashboardSeries, len(res.Series)),
@@ -40,7 +40,7 @@ func (h *Handler) GetDashboard(ctx context.Context, req oas.GetDashboardRequestO
 
 	for i := range out.Months {
 		m := time.Month(i + 1)
-		out.Months[i] = oas.DashboardMonth{Month: i + 1, Title: period.ShortMonth(m), Closed: i < res.TotalMonths}
+		out.Months[i] = oas.DashboardMonth{Month: i + 1, Title: period.ShortMonth(m), Started: i < res.Started, Closed: i < res.TotalMonths}
 	}
 
 	for i, s := range res.Series {
