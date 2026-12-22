@@ -15,7 +15,7 @@ export default defineConfig({
     { ...optimizeLocales.vite({ locales: ['ru-RU'] }), enforce: 'pre' },
   ],
   resolve: { tsconfigPaths: true },
-  server: { port: 5173, strictPort: true, proxy },
+  server: { port: 5175, strictPort: true, proxy },
   preview: { port: 4173, strictPort: true, proxy },
   // Почти весь основной файл — React и React Aria; 180 КБ в gzip для внутреннего сайта приемлемо.
   build: { chunkSizeWarningLimit: 700 },

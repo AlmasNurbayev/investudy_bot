@@ -231,7 +231,7 @@ SPA на React — `web/`, отдельный образ с nginx. **Подро�
 make help              # список целей
 make dev-parser        # один прогон парсера
 make dev-api           # REST API локально (cookie без Secure)
-make dev-web           # API и сайт на :5173
+make dev-web           # API и сайт на :5175
 make generate          # сервер и TS-типы из api/openapi.yaml
 make migrate-up        # накатить миграции
 make migrate-down      # откатить последнюю

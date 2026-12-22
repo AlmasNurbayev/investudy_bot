@@ -52,7 +52,7 @@ dev-api: ## запустить REST API локально (демон, до Ctrl+
 # процессу, и API пережил бы остановку, держа порт. Уже запущенный make dev-api не
 # мешает: берётся он, и по Ctrl+C его не трогаем. Не поднялся API — сайт не стартует:
 # ошибка (база, .env) видна сразу, а не как 502 на странице входа.
-dev-web: web/node_modules ## запустить API и сайт на :5173 (до Ctrl+C)
+dev-web: web/node_modules ## запустить API и сайт на :5175 (до Ctrl+C)
 	@health=http://127.0.0.1:$(API_PORT)/healthz; \
 	if curl -fs -o /dev/null $$health; then \
 		echo "API уже запущен на порту $(API_PORT) — используется он"; \

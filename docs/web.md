@@ -8,7 +8,7 @@
 ## Запуск
 
 ```bash
-make dev-web      # API и сайт на http://localhost:5173, /api проксируется на API_PORT
+make dev-web      # API и сайт на http://localhost:5175, /api проксируется на API_PORT
 make check-web    # линтер, типы, тесты, свежесть типов API, сборка
 ```
 
