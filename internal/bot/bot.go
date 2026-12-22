@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	tg "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -55,21 +56,34 @@ type Bot struct {
 	// adminID пускается всегда, минуя таблицу: сразу после миграции она пуста,
 	// и без такого обхода выдать доступ первому пользователю было бы некому.
 	adminID int64
+
+	inflight *inflight
+	grace    time.Duration
 }
 
 func New(cfg config.TelegramConfig, reports *report.Service, users Users) (*Bot, error) {
-	b := &Bot{users: users, adminID: cfg.AdminID}
+	return newBot(cfg, reports, users)
+}
+
+// newBot — New с добавочными настройками библиотеки: тест подменяет ими
+// адрес Telegram.
+func newBot(cfg config.TelegramConfig, reports *report.Service, users Users, extra ...tg.Option) (*Bot, error) {
+	b := &Bot{users: users, adminID: cfg.AdminID, inflight: newInflight(), grace: shutdownGrace}
 
 	closed := handler.NewClosedReports(reports)
 	b.commands = commands(closed)
 
-	api, err := tg.New(cfg.Token,
-		tg.WithMiddlewares(b.allowed),
+	options := append([]tg.Option{
+		// Горутину на команду заводит track, а не библиотека — см. inflight.
+		tg.WithNotAsyncHandlers(),
+		tg.WithMiddlewares(b.inflight.track, b.allowed),
 		tg.WithDefaultHandler(b.unknown),
 		// Ошибки самой библиотеки (сеть, разбор апдейта) иначе уходят
 		// в stderr мимо slog и теряются в общем логе стенда.
 		tg.WithErrorsHandler(func(err error) { logger.ERROR("telegram", "err", err) }),
-	)
+	}, extra...)
+
+	api, err := tg.New(cfg.Token, options...)
 	if err != nil {
 		return nil, fmt.Errorf("telegram: %w", err)
 	}
@@ -89,11 +103,16 @@ func New(cfg config.TelegramConfig, reports *report.Service, users Users) (*Bot,
 //
 // В отличие от парсера и prunedb бот — демон: он не отрабатывает один прогон,
 // а блокируется здесь, и штатная остановка по сигналу ошибкой не является.
+// Возвращается, когда начатые команды ответили (или вышел срок): следом main
+// закрывает пул, и раньше этого делать нельзя.
 func (b *Bot) Run(ctx context.Context) error {
 	b.publishCommands(ctx)
 
 	logger.INF("bot started")
 	b.api.Start(ctx)
+
+	logger.INF("bot stopping", "grace", b.grace)
+	b.inflight.wait(b.grace)
 	logger.INF("bot stopped")
 
 	return nil

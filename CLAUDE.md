@@ -82,6 +82,8 @@ Telegram-бот на `go-telegram/bot` — демон, читает из Postgre
   плюс `TELEGRAM_ADMIN_ID`. Middleware кладёт в контекст политику роли, отчёт
   без неё не считается.
 - Все тексты для пользователя — в `internal/bot/handler`.
+- Остановка ждёт начатые команды до 5 секунд (`internal/bot/inflight.go`): держится на
+  паре `WithNotAsyncHandlers` + middleware `track`, который обязан быть первым.
 
 ### Веб-ОПиУ, API и фронтенд
 
