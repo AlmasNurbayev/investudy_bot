@@ -62,7 +62,7 @@ services:
         condition: service_healthy    
 
   # REST API веб-ОПиУ. Порт открыт только на loopback: снаружи API закрывает
-  # nginx (same-origin, /api → сюда), прямого доступа из сети быть не должно.
+  # сервис web (same-origin, /api → сюда), прямого доступа из сети быть не должно.
   api:
     image: "almasnurbayev/investudy_bot:latest"
     restart: unless-stopped
@@ -86,6 +86,21 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  # Сайт: nginx со статикой SPA, /api он передаёт сервису api. HTTPS снимает внешний
+  # прокси, он же обязан прислать X-Forwarded-For; порт поэтому только на loopback.
+  web:
+    image: "almasnurbayev/investudy_web:latest"
+    restart: unless-stopped
+
+    environment:
+      API_UPSTREAM: "api:${API_PORT:?задайте API_PORT в .env}"
+
+    ports:
+      - "127.0.0.1:${WEB_PORT:?задайте WEB_PORT в .env}:8080"
+
+    depends_on:
+      - api
 
 # Отдельного сервиса-мигратора здесь нет: схему накатывает сам сервис при старте
 # цепочкой в CMD образа (`/app/migrator -typeTask up && exec /app/parser`),

@@ -10,6 +10,7 @@ permissions:
 
 env:
   IMAGE_NAME: investudy_bot
+  WEB_IMAGE_NAME: investudy_web
 
 jobs:
   lint:
@@ -84,8 +85,31 @@ jobs:
           TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/investudy
         run: go test -race ./...
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      # TS-типы обязаны совпадать с api/openapi.yaml.
+      - run: npm run check:api
+      - run: npm run build
+
   docker:
-    needs: [lint, test]
+    needs: [lint, test, web]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -109,3 +133,17 @@ jobs:
             ${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Сайт — отдельный образ (nginx со сборкой SPA), но с той же версией:
+      # по тегу видно, какие два образа выкатывать вместе.
+      - name: Build and push web
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/web/Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKER_USERNAME }}/${{ env.WEB_IMAGE_NAME }}:${{ github.ref_name }}
+            ${{ secrets.DOCKER_USERNAME }}/${{ env.WEB_IMAGE_NAME }}:latest
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web

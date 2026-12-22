@@ -1,0 +1,60 @@
+# Сайт: статика SPA и прокси /api на cmd/api. Один адрес у сайта и API — без CORS, и cookie
+# сессии (SameSite=Lax) работает сама.
+
+# Имя api разрешает DNS Docker и заново, а не один раз при старте: у пересозданного
+# контейнера API адрес другой, и nginx до перезапуска отвечал бы 502.
+resolver 127.0.0.11 valid=10s;
+
+upstream api {
+    zone api 64k;
+    server ${API_UPSTREAM} resolve;
+    keepalive 16;
+}
+
+server {
+    listen 8080;
+    server_tokens off;
+    root /usr/share/nginx/html;
+
+    # Настоящий адрес клиента. HTTPS снимает внешний прокси, и без этого nginx видел бы
+    # только его: API ограничивает попытки входа по адресу, и чужой перебор запирал бы вход
+    # всем. Верим заголовку только из частных сетей и берём последний чужой адрес цепочки —
+    # приписанное самим клиентом в начало не действует.
+    set_real_ip_from 127.0.0.0/8;
+    set_real_ip_from 10.0.0.0/8;
+    set_real_ip_from 172.16.0.0/12;
+    set_real_ip_from 192.168.0.0/16;
+    real_ip_header X-Forwarded-For;
+    real_ip_recursive on;
+
+    gzip on;
+    gzip_proxied any;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    location /api/ {
+        proxy_pass http://api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        # Его читает API (ProxyHeader в internal/api/server.go).
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    # Имена файлов содержат хеш содержимого — кешируются навсегда. Нет файла — 404, а не
+    # страница: после выкладки старая вкладка просит прежний файл, и HTML вместо него
+    # выглядел бы ошибкой в коде.
+    location /assets/ {
+        include /etc/nginx/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    # Остальное — страница SPA, адрес разбирает она сама. CSP строгая: скрипты и стили только
+    # файлами с этого же адреса, ни inline-кода, ни CDN.
+    location / {
+        include /etc/nginx/security-headers.conf;
+        add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+        add_header Cache-Control no-cache always;
+        try_files $uri /index.html;
+    }
+}

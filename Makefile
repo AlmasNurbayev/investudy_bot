@@ -15,6 +15,7 @@ GO_DIRS := ./cmd ./internal ./migrate ./tools
 
 COMPOSE := docker compose -f docker-compose.yml
 IMAGE   ?= investudy_bot:latest
+WEB_IMAGE ?= investudy_web:latest
 SCHEME  ?= monthly
 PKG     ?= ./...
 
@@ -38,15 +39,46 @@ dev-parser: ## один прогон парсера (загрузка среза
 dev-bot: ## запустить бота локально (демон, до Ctrl+C)
 	TZ=Asia/Almaty go run ./cmd/bot
 
-.PHONY: dev-api
 # API_COOKIE_SECURE=false — только здесь: локально API слушает http, а
 # Secure-cookie браузер по http не вернёт, и вход «не держался» бы.
-dev-api: ## запустить REST API локально (демон, до Ctrl+C)
-	TZ=Asia/Almaty API_COOKIE_SECURE=false go run ./cmd/api
+DEV_API_ENV := TZ=Asia/Almaty API_COOKIE_SECURE=false
 
+.PHONY: dev-api
+dev-api: ## запустить REST API локально (демон, до Ctrl+C)
+	$(DEV_API_ENV) go run ./cmd/api
+
+.PHONY: dev-web
+# API собирается, а не запускается через go run: тот не передаёт сигнал дочернему
+# процессу, и API пережил бы остановку, держа порт. Уже запущенный make dev-api не
+# мешает: берётся он, и по Ctrl+C его не трогаем. Не поднялся API — сайт не стартует:
+# ошибка (база, .env) видна сразу, а не как 502 на странице входа.
+dev-web: web/node_modules ## запустить API и сайт на :5173 (до Ctrl+C)
+	@health=http://127.0.0.1:$(API_PORT)/healthz; \
+	if curl -fs -o /dev/null $$health; then \
+		echo "API уже запущен на порту $(API_PORT) — используется он"; \
+	else \
+		go build -o _bin/api ./cmd/api || exit 1; \
+		$(DEV_API_ENV) ./_bin/api & api=$$!; \
+		trap 'kill $$api 2>/dev/null; wait $$api' EXIT; \
+		trap 'exit 130' INT TERM; \
+		until curl -fs -o /dev/null $$health; do \
+			kill -0 $$api 2>/dev/null || { echo "API не запустился, причина выше"; exit 1; }; \
+			sleep 0.2; \
+		done; \
+	fi; \
+	cd web && npm run dev
+
+# Обе стороны контракта одной командой: сервер и типы фронта из одного файла
+# не должны разъезжаться из-за забытого второго шага.
 .PHONY: generate
-generate: ## перегенерировать сервер из api/openapi.yaml
+generate: web/node_modules ## перегенерировать сервер и TS-типы из api/openapi.yaml
 	go generate ./internal/api/oas/
+	cd web && npm run gen:api
+
+# Пакеты ставятся заново, только когда изменился package-lock.json.
+web/node_modules: web/package-lock.json
+	cd web && npm ci
+	@touch $@
 
 .PHONY: migrate-up
 migrate-up: ## накатить миграции
@@ -69,6 +101,10 @@ build: ## собрать все бинарники в _bin/
 .PHONY: docker-build
 docker-build: ## собрать образ (IMAGE=investudy_bot:latest)
 	docker build -t $(IMAGE) .
+
+.PHONY: docker-build-web
+docker-build-web: ## собрать образ сайта (WEB_IMAGE=investudy_web:latest)
+	docker build -t $(WEB_IMAGE) -f deploy/web/Dockerfile .
 
 # --- проверки --------------------------------------------------------------
 
@@ -101,6 +137,10 @@ vet: ## go vet
 .PHONY: fmt
 fmt: ## отформатировать код
 	gofmt -w $(GO_DIRS)
+
+.PHONY: check-web
+check-web: web/node_modules ## фронтенд: линтер, типы, тесты, свежесть типов API, сборка
+	cd web && npm run lint && npm run typecheck && npm test && npm run check:api && npm run build
 
 .PHONY: check
 check: fmt vet lint test ## формат, vet, линтер и тесты разом

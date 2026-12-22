@@ -1,0 +1,8 @@
+node_modules/
+dist/
+# В корне игнорируется *.json — там лежат ключи сервис-аккаунтов. Здесь открыты поимённо
+# только файлы сборки: общее исключение web/*.json пропустило бы в git и забытый ключ.
+!/package.json
+!/package-lock.json
+!/tsconfig.json
+!/.oxlintrc.json

@@ -1,0 +1,149 @@
+/* Каркас страниц: раскладка, меню, вход. Значения — только из токенов --inv-*. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--inv-font-family);
+  font-size: var(--inv-font-size);
+  line-height: var(--inv-line-height);
+  background: var(--inv-color-bg);
+  color: var(--inv-color-text);
+}
+
+code {
+  font-family: ui-monospace, monospace;
+}
+
+.app-layout {
+  display: flex;
+  min-height: 100%;
+}
+
+.app-sider {
+  flex: 0 0 232px;
+  background: var(--inv-color-surface);
+  border-right: 1px solid var(--inv-color-border);
+}
+
+/* Блок с названием и верхняя панель — одной высоты: их нижние границы идут одной линией. */
+.app-brand,
+.app-header {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--inv-topbar-height);
+  background: var(--inv-color-surface);
+  border-bottom: 1px solid var(--inv-color-border);
+}
+
+.app-brand {
+  padding: 0 var(--inv-space-lg);
+  font-size: var(--inv-font-size-lg);
+  font-weight: 600;
+}
+
+.app-header {
+  justify-content: flex-end;
+  gap: var(--inv-space-md);
+  padding: 0 var(--inv-space-lg);
+}
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-content {
+  padding: var(--inv-space-lg);
+}
+
+.ui-nav {
+  display: flex;
+  flex-direction: column;
+  padding: var(--inv-space-sm);
+}
+
+.ui-nav a {
+  padding: var(--inv-space-sm) var(--inv-space-md);
+  border-radius: var(--inv-radius);
+  color: var(--inv-color-text);
+  text-decoration: none;
+}
+
+.ui-nav a:hover {
+  background: var(--inv-color-bg);
+}
+
+.ui-nav a[aria-current='page'] {
+  background: color-mix(in srgb, var(--inv-color-primary) 12%, transparent);
+  color: var(--inv-color-primary);
+  font-weight: 500;
+}
+
+.ui-nav__group {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--inv-space-sm);
+  padding-top: var(--inv-space-sm);
+  border-top: 1px solid var(--inv-color-border);
+}
+
+.ui-nav__title {
+  margin: 0;
+  padding: var(--inv-space-xs) var(--inv-space-md);
+  color: var(--inv-color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Узкий экран: меню — строкой над содержимым. */
+@media (max-width: 800px) {
+  .app-layout {
+    flex-direction: column;
+  }
+
+  .app-sider {
+    flex: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--inv-color-border);
+  }
+
+  .ui-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .ui-nav__group {
+    display: contents;
+  }
+
+  .ui-nav__title {
+    display: none;
+  }
+
+  .app-content {
+    padding: var(--inv-space-md);
+  }
+}
+
+.app-login {
+  max-width: 400px;
+  margin: 0 auto;
+  padding: 12vh var(--inv-space-md) var(--inv-space-md);
+}
+
+/* Выпущенный токен: длиннее окна, поэтому переносится, а не уезжает за край. */
+.app-secret {
+  display: flex;
+  align-items: center;
+  gap: var(--inv-space-md);
+  margin: var(--inv-space-sm) 0;
+}
+
+.app-secret code {
+  overflow-wrap: anywhere;
+}

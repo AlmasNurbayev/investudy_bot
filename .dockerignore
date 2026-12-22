@@ -19,7 +19,9 @@ docker-compose.local.yml
 # в образ с бинарниками.
 pg_conf/
 
-# Не нужно для сборки бинарников
+# Не нужно для сборки бинарников. У образа сайта свой список —
+# deploy/web/Dockerfile.dockerignore.
+web/
 .github/
 deploy/
 docs/

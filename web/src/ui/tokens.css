@@ -1,0 +1,38 @@
+/* Дизайн-токены: цвета, отступы, размеры. Компоненты берут значения только отсюда. */
+:root {
+  /* Цвета */
+  --inv-color-primary: #1f5fbf;
+  --inv-color-success: #2e7d32;
+  --inv-color-warning: #b26a00;
+  --inv-color-danger: #c62828;
+  --inv-color-info: #1f5fbf;
+  --inv-color-text: #1d2129;
+  --inv-color-text-secondary: #5c6370;
+  --inv-color-bg: #f5f6f8;
+  --inv-color-surface: #ffffff;
+  --inv-color-border: #d9dce1;
+
+  /* Типографика */
+  --inv-font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --inv-font-size: 14px;
+  --inv-font-size-lg: 16px;
+  --inv-font-size-xl: 20px;
+  --inv-line-height: 1.5;
+
+  /* Отступы */
+  --inv-space-xs: 4px;
+  --inv-space-sm: 8px;
+  --inv-space-md: 16px;
+  --inv-space-lg: 24px;
+  --inv-space-xl: 32px;
+  --inv-topbar-height: 56px;
+
+  /* Скругления и тени */
+  --inv-radius-sm: 4px;
+  --inv-radius: 6px;
+  --inv-radius-lg: 10px;
+  --inv-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+
+  /* Размеры элементов управления */
+  --inv-control-height: 36px;
+}

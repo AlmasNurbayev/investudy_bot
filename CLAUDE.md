@@ -17,8 +17,8 @@
 | **cmd/bot/**      | Telegram-бот, читает из PostgreSQL           | демон                             |
 | **cmd/api/**      | REST API на fiber, читает из PostgreSQL      | демон                             |
 
-SPA **ещё не написано**: решения приняты, кода нет. Всё, помеченное ниже как
-«проектируется», описывает договорённости, а не состояние репозитория. `cmd/api`
+SPA **начато** (`web/`): каркас, вход и страница «Токены»; ОПиУ, дашборд и админка
+пользователей — впереди. Помеченное ниже «проектируется» — договорённости, а не код. `cmd/api`
 написан (этап 4 плана): вход, `/api/me`, срезы, ОПиУ, админка пользователей,
 токены для сторонних сервисов, дашборд, проводки и справочники (этап 6, пока без выгрузки).
 
@@ -43,7 +43,7 @@ PostgreSQL        единственный источник правды
      └── cmd/api        REST API
               ▲
               │  /api через nginx, same-origin
-         React SPA (проектируется)
+         React SPA (web/, свой образ с nginx)
 ```
 
 Бот и API читают одно и то же — `data` по разрешённому `snapshot_id` — и делят
@@ -101,8 +101,8 @@ Telegram-бот на `go-telegram/bot` — демон, читает из Postgre
 паролем (`telegram_id` осталась колонкой, бот проверяет `blocked_at IS NULL`),
 `sessions`, `pnl_lines` и `pnl_item_map` с сидом; движок `internal/pnl` (чистая
 функция `Build` над агрегатами `repository.Reader.PnlFacts`) и политика
-`internal/access.For` — по одному экземпляру на оба канала; `cmd/api`. Дальше по
-плану — SPA (этап 5).
+`internal/access.For` — по одному экземпляру на оба канала; `cmd/api`. Идёт этап 5 —
+SPA: сделаны каркас и страница «Токены».
 
 ### api
 
@@ -123,6 +123,17 @@ REST API на fiber v3 — демон, как бот. **Подробно — [do
 - Остановка — штатная `ShutdownWithTimeout` fiber + отмена контекста запросов хуком `OnPreShutdown`; `c.RequestCtx()` как родителя контекста не использовать (гонка, ловится `-race` в CI).
 - Тексты ответов — в `internal/api/handler`; проверки пользователей, которых нет
   в базе, — в `internal/users`.
+
+### web
+
+SPA на React — `web/`, отдельный образ с nginx. **Подробно — [docs/web.md](docs/web.md)**:
+стек, сессия, nginx, как добавить страницу. Не ломать при правке:
+
+- `web/src/api/schema.d.ts` генерируется вместе с сервером: `make generate`.
+- CSP без inline и CDN: стили — только файлами, `z` — из `@/zod`, а не из `zod`.
+- Скрытый раздел — удобство, не защита: права проверяет только API.
+- Файлы `*.json` в git не попадают (ключи Google); нужные в `web/` открыты поимённо в
+  `web/.gitignore`.
 
 ### База данных
 
@@ -192,6 +203,7 @@ REST API на fiber v3 — демон, как бот. **Подробно — [do
 | `TELEGRAM_ADMIN_ID`       | Telegram-id **единственного** получателя оповещений парсера |
 | `API_PORT`                | Порт REST API (обязательный; его же подставляет compose) |
 | `API_COOKIE_SECURE`       | `Secure` у cookie сессии (`true`; `false` — только локально по http) |
+| `WEB_PORT`                | Порт сайта на loopback хоста; читает только compose |
 
 Расписаний в конфиге нет: `parser` и `prunedb` одноразовые, их запускает крон. Схема чистки — флаг `prunedb -scheme`, а не переменная: это параметр запуска, а не настройка среды.
 
@@ -217,7 +229,8 @@ REST API на fiber v3 — демон, как бот. **Подробно — [do
 make help              # список целей
 make dev-parser        # один прогон парсера
 make dev-api           # REST API локально (cookie без Secure)
-make generate          # сервер из api/openapi.yaml
+make dev-web           # API и сайт на :5173
+make generate          # сервер и TS-типы из api/openapi.yaml
 make migrate-up        # накатить миграции
 make migrate-down      # откатить последнюю
 make prune             # чистка истории (SCHEME=monthly)
@@ -226,6 +239,7 @@ make test              # тесты без БД (интеграционные п
 make test-integration TEST_DATABASE_URL=postgres://...   # тесты с БД
 make lint / vet / fmt
 make check             # fmt + vet + lint + test
+make check-web         # фронтенд: линтер, типы, тесты, сборка
 make up / down / ps / logs   # стенд из docker-compose.yml в корне
 ```
 
@@ -268,11 +282,11 @@ investudy_bot/
 │   ├── pnl/           # движок ОПиУ, общий для API и бота
 │   └── lib/           # чистые хелперы: period, snapshot, money
 ├── api/               # openapi.yaml — контракт + embed.go
-├── web/               # SPA: Vite + React + TS (проектируется)
+├── web/               # SPA: Vite + React + TS
 ├── migrate/           # SQL-миграции + embed.go
 ├── tools/             # утилиты разработчика (sheetformulas), в образ не идут
 ├── pg_conf/           # postgresql.conf для стенда
-├── deploy/            # ОБРАЗЕЦ корневого compose, не запускается
+├── deploy/            # ОБРАЗЕЦ корневого compose, не запускается; web/ — образ сайта
 ├── docs/              # решения по архитектуре, docs/plans/ — планы
 ├── docker-compose.yml # рабочий стенд (Postgres)
 ├── Dockerfile
@@ -289,6 +303,7 @@ investudy_bot/
 
 ## Ключевые архитектурные решения
 
+- Сайт — отдельный образ с nginx, а не статика внутри `cmd/api`; оба выпускаются с одной версией.
 - Все бинарники в одном Docker-образе — упрощает сборку и деплой; конкретный сервис выбирается через `command`.
 - Один Go-модуль вместо `go.work` с модулем на сервис: пакеты и так общие, а workspace добавлял бы церемоний без выгоды.
 - PostgreSQL — единственный источник правды; парсер единственный пишет в `data`, бот и API только читают. Сайт правит пользователей, структуру ОПиУ и правила недельного расчёта — то, чего в листе нет; проводки не правит никто, следующий прогон парсера перезатёр бы правку.
