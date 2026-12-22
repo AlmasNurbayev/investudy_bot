@@ -1,11 +1,15 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 
 import type { Dashboard } from '@/api'
 import { admin, mockApi, renderApp } from '@/testing'
 
 import DashboardPage from './DashboardPage'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const month = (n: number, title: string, closed = true) => ({ month: n, title, closed })
 const year = (n: number, values: string[], total: string) => ({ year: n, values, total })
@@ -100,7 +104,21 @@ it('месяц кончился, но не закрыт: в итоги не вх
   expect(screen.getByRole('row', { name: /^Итого Янв / })).toBeTruthy()
 })
 
-it('в январе итогов ещё нет', async () => {
+it('пока январь не закрыт, объясняет, где новый год', async () => {
+  // 1 января по Алматы, хотя в UTC ещё старый год.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T20:00:00Z') })
+  mockDashboard()
+  const { unmount } = renderApp(<DashboardPage me={admin} />)
+  expect(await screen.findByText(/2027 год появится здесь, когда закроется январь/)).toBeTruthy()
+  unmount()
+
+  vi.setSystemTime(new Date('2026-12-31T18:00:00Z'))
+  renderApp(<DashboardPage me={admin} />)
+  expect(await screen.findByText(/Итоги — за закрытые месяцы/)).toBeTruthy()
+  expect(screen.queryByText(/появится здесь/)).toBeNull()
+})
+
+it('без закрытых месяцев итогов нет', async () => {
   mockDashboard({ months: [month(1, 'Янв', false)], total_months: 0 })
   renderApp(<DashboardPage me={admin} />)
 

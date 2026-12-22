@@ -151,11 +151,11 @@ type Dashboard struct {
 	Series     []DashboardSeries `json:"series"`
 	Snapshot   SnapshotRef       `json:"snapshot"`
 
-	// TotalMonths Сколько первых месяцев вошло в `total`: только закрытые. В начале
-	// года — 0, итоги тогда нулевые.
+	// TotalMonths Сколько первых месяцев вошло в `total`: только закрытые.
 	TotalMonths int `json:"total_months"`
 
-	// Years Три последних года, от старого к новому; последний — текущий.
+	// Years Три года, от старого к новому; последний — текущий, а пока январь не
+	// закрыт — прошлый.
 	Years []DashboardYear `json:"years"`
 }
 

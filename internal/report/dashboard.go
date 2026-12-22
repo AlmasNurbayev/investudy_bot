@@ -50,16 +50,18 @@ func dashboardSeries() []Series {
 	}
 }
 
-// Dashboard — ряды по компании с января по текущий месяц.
+// Dashboard — ряды по компании с января по текущий месяц, а пока январь не
+// закрыт — за весь прошлый год.
 type Dashboard struct {
 	Snapshot model.Snapshot
 	Stale    bool
-	// Years — от старого к новому, последний — текущий.
+	// Years — от старого к новому, последний — показываемый: текущий или, пока
+	// январь не закрыт, прошлый.
 	Years []DashboardYear
-	// Months — сколько месяцев в рядах; последний — текущий.
+	// Months — сколько месяцев в рядах.
 	Months int
 	// TotalMonths — сколько первых месяцев закрыто и вошло в итоги. У остальных
-	// в текущем году проводки ещё вносят.
+	// в последнем из Years проводки ещё вносят.
 	TotalMonths int
 	// ClosingDays — срок закрытия, по которому это решено.
 	ClosingDays int
@@ -90,6 +92,11 @@ func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time
 	}
 
 	year, months := now.Year(), int(now.Month())
+	// До закрытия января в новом году показать нечего: ни итогов, ни сравнения,
+	// а декабрь, который ещё закрывают, пропал бы с дашборда.
+	if !period.YearMonths(year, 1)[0].Closed(now, closingDays) {
+		year, months = year-1, 12
+	}
 
 	// Прошлые годы на это не влияют: те же месяцы у них давно закрыты.
 	closed := 0

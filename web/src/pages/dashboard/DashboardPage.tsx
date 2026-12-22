@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'wouter'
 
 import { api, unwrap, type Dashboard, type DashboardSeries, type Me } from '@/api'
-import { formatDateTime } from '@/format'
+import { formatDateTime, today } from '@/format'
 import { formatMoney, formatMoneyShort, growth } from '@/money'
 import { StaleAlert } from '@/pages/StaleAlert'
 import { Button, Loading } from '@/ui/Button'
@@ -34,6 +34,7 @@ export default function DashboardPage({ me }: { me: Me }) {
   const chosen = chosenYears(data.years, params.get('years'))
   const shown = pickYears(data, chosen)
   const currentYear = data.years.at(-1)!.year
+  const thisYear = Number(today().slice(0, 4))
   const range = totalRange(data)
 
   const choose = (years: string[]) =>
@@ -60,8 +61,10 @@ export default function DashboardPage({ me }: { me: Me }) {
         />
         <p className="ui-muted">
           Цифры по всей компании, в тенге. Загружено {formatDateTime(data.snapshot.taken_at)}.
-          {range ? ` Итоги — за закрытые месяцы, ${range}.` : ' Закрытых месяцев в этом году ещё нет, поэтому нет и итогов.'}
+          {range && ` Итоги — за закрытые месяцы, ${range}.`}
           {data.closing_days > 0 && ` Месяц закрывается через ${data.closing_days} дн. после его конца.`}
+          {/* В начале года сервер ещё показывает прошлый. */}
+          {thisYear > currentYear && ` ${thisYear} год появится здесь, когда закроется январь.`}
         </p>
         {data.snapshot.stale && <StaleAlert />}
         {data.incomplete && me.sees_unmapped && (
@@ -78,7 +81,7 @@ export default function DashboardPage({ me }: { me: Me }) {
   )
 }
 
-/** «Янв–Ноя» — месяцы, вошедшие в итоги; в начале года их ещё нет. */
+/** «Янв–Ноя» — месяцы, вошедшие в итоги; null — закрытых нет. */
 function totalRange({ months, total_months }: Dashboard): string | null {
   const first = months[0]
   const last = months[total_months - 1]
@@ -90,7 +93,7 @@ interface PartProps {
   /** Дашборд только с выбранными годами. */
   data: Dashboard
   range: string | null
-  /** Год, у которого последние месяцы не закрыты; среди выбранных его может не быть. */
+  /** Последний год дашборда: последние месяцы не закрыты только у него; среди выбранных его может не быть. */
   currentYear: number
 }
 

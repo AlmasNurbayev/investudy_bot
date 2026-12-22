@@ -903,10 +903,14 @@ func TestDashboardSameForAllRoles(t *testing.T) {
 	e.user("cfo", access.CFO, 0, false)
 	e.user("head", access.DivisionHead, e.sales, false)
 
-	// Данные стенда — за март 2026; переносятся в текущий месяц, чтобы тест
-	// не зависел от даты запуска.
+	// Данные стенда — за март 2026; переносятся в последний месяц дашборда, чтобы
+	// тест не зависел от даты запуска: до закрытия января это прошлый декабрь.
 	now := time.Now()
-	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	year, n := now.Year(), int(now.Month())
+	if !period.YearMonths(year, 1)[0].Closed(now, 20) {
+		year, n = year-1, 12
+	}
+	month := time.Date(year, time.Month(n), 1, 0, 0, 0, 0, time.UTC)
 	if _, err := e.pool.Exec(context.Background(), `UPDATE data SET period = $1`, month); err != nil {
 		t.Fatal(err)
 	}
@@ -926,15 +930,14 @@ func TestDashboardSameForAllRoles(t *testing.T) {
 		t.Errorf("руководителю другой дашборд: %+v, финдиру %+v", head, d)
 	}
 
-	n := int(now.Month())
 	closed := 0
-	for _, m := range period.YearMonths(now.Year(), n) {
+	for _, m := range period.YearMonths(year, n) {
 		if m.Closed(now, 20) {
 			closed++
 		}
 	}
-	if len(d.Months) != n || d.Months[n-1].Closed || d.TotalMonths != closed || d.ClosingDays != 20 || !d.Incomplete ||
-		len(d.Years) != 3 || d.Years[2] != (oas.DashboardYear{Year: now.Year(), HasData: true}) || d.Years[1].HasData {
+	if len(d.Months) != n || d.Months[n-1].Closed != (closed == n) || d.TotalMonths != closed || d.ClosingDays != 20 || !d.Incomplete ||
+		len(d.Years) != 3 || d.Years[2] != (oas.DashboardYear{Year: year, HasData: true}) || d.Years[1].HasData {
 		t.Fatalf("дашборд: %+v", d)
 	}
 
@@ -944,9 +947,15 @@ func TestDashboardSameForAllRoles(t *testing.T) {
 			t.Fatalf("%s: лет %d", s.Code, len(s.Years))
 		}
 		if current, previous := s.Years[2], s.Years[1]; len(current.Values) != n || len(previous.Values) != n ||
-			current.Values[n-1] != want[s.Code] || current.Total != "0.00" || previous.Values[n-1] != "0.00" {
+			current.Values[n-1] != want[s.Code] || (current.Total == "0.00") == (closed == n) || previous.Values[n-1] != "0.00" {
 			t.Errorf("%s: %+v, текущий месяц ждали %s", s.Code, s, want[s.Code])
 		}
+	}
+
+	// Январь не закрыт (срок заведомо длиннее года) — весь прошлый год.
+	e.setSetting("periods", `{"closing_days": 400}`)
+	if d = get(cfo); len(d.Months) != 12 || d.Years[2].Year != now.Year()-1 || d.ClosingDays != 400 {
+		t.Errorf("до закрытия января: %+v", d)
 	}
 
 	if _, err := e.pool.Exec(context.Background(), `UPDATE users SET role = 'viewer' WHERE login = 'cfo'`); err != nil {

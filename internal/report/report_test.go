@@ -450,7 +450,7 @@ func TestDashboard(t *testing.T) {
 	}
 
 	// Срок из настройки; 0 — месяц закрыт сразу, минус — значение из кода.
-	for days, want := range map[int]int{0: 2, 40: 0, -1: 1} {
+	for days, want := range map[int]int{0: 2, -1: 1} {
 		reader.periodCfg.ClosingDays = &days
 		if d, err = svc.Dashboard(ctx, 0, day(2026, 3)); err != nil || d.TotalMonths != want {
 			t.Errorf("срок %d: закрыто %d, ждали %d (%v)", days, d.TotalMonths, want, err)
@@ -458,10 +458,23 @@ func TestDashboard(t *testing.T) {
 	}
 	reader.periodCfg.ClosingDays = nil
 
-	// Январь: закрытых месяцев нет, итоги нулевые.
+	// Январь не закрыт — весь прошлый год, и декабрь в нём ещё открыт до 21 января.
 	reader.facts = nil
-	if d, err = svc.Dashboard(ctx, 0, day(2026, 1)); err != nil || d.TotalMonths != 0 || money.Decimal(d.Series[0].Years[2].Total) != "0.00" {
-		t.Errorf("январь: %+v %v", d, err)
+	for _, c := range []struct {
+		now                  time.Time
+		year, months, closed int
+	}{
+		{day(2026, 1), 2025, 12, 11},
+		{time.Date(2026, time.January, 21, 0, 0, 0, 0, time.UTC), 2025, 12, 12},
+		{time.Date(2026, time.February, 20, 23, 0, 0, 0, time.UTC), 2025, 12, 12},
+		{time.Date(2026, time.February, 21, 0, 0, 0, 0, time.UTC), 2026, 2, 1},
+	} {
+		if d, err = svc.Dashboard(ctx, 0, c.now); err != nil || d.Years[2].Year != c.year || d.Months != c.months || d.TotalMonths != c.closed {
+			t.Errorf("%s: %+v %v, ждали %d год, месяцев %d, закрыто %d", c.now, d, err, c.year, c.months, c.closed)
+		}
+		if last := reader.gotCols[len(reader.gotCols)-1]; !last.To.Equal(day(c.year, time.Month(c.months)+1)) {
+			t.Errorf("%s: последняя колонка до %s", c.now, last.To)
+		}
 	}
 
 	// Строка пропала из структуры — ошибка, а не нулевой ряд.

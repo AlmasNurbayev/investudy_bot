@@ -154,7 +154,8 @@ paths:
       operationId: getDashboard
       summary: Выручка и прибыль компании помесячно за три последних года
       description: |
-        Месяцы с января по текущий и те же месяцы двух прошлых лет, по всей
+        Месяцы с января по текущий и те же месяцы двух прошлых лет, а пока
+        январь не закрыт — весь прошлый год и два года до него. По всей
         компании — одинаково для всех ролей, руководителю отдела тоже.
         Считает тот же движок, что `/api/pnl`.
       parameters:
@@ -669,7 +670,9 @@ components:
         snapshot:
           $ref: '#/components/schemas/SnapshotRef'
         years:
-          description: Три последних года, от старого к новому; последний — текущий.
+          description: |
+            Три года, от старого к новому; последний — текущий, а пока январь не
+            закрыт — прошлый.
           type: array
           items:
             $ref: '#/components/schemas/DashboardYear'
@@ -679,8 +682,7 @@ components:
             $ref: '#/components/schemas/DashboardMonth'
         total_months:
           description: |
-            Сколько первых месяцев вошло в `total`: только закрытые. В начале
-            года — 0, итоги тогда нулевые.
+            Сколько первых месяцев вошло в `total`: только закрытые.
           type: integer
         closing_days:
           description: |
