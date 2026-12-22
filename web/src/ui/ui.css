@@ -92,6 +92,19 @@ html:has(.ui-modal-overlay) * {
   cursor: progress;
 }
 
+/* Кнопка «Скопировать»: надписи в одной ячейке, ширина — по самой длинной. */
+.ui-copy {
+  display: grid;
+}
+
+.ui-copy > span {
+  grid-area: 1 / 1;
+}
+
+.ui-copy > [aria-hidden='true'] {
+  visibility: hidden;
+}
+
 .ui-spinner {
   display: inline-block;
   width: 1em;

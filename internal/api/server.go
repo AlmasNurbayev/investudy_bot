@@ -29,10 +29,12 @@ import (
 // не содержит, а страницы входа на сайте до SPA нет — за сессией Swagger UI
 // не из чего было бы открыть. «Try it out» после входа работает с cookie.
 var public = map[string]bool{
-	"/api/auth/login":   true,
-	"/healthz":          true,
-	"/api/docs":         true,
-	"/api/openapi.yaml": true,
+	"/api/auth/login":    true,
+	"/healthz":           true,
+	"/api/docs":          true,
+	"/api/openapi.yaml":  true,
+	"/api/docs/external": true,
+	"/api/external.yaml": true,
 }
 
 const adminPrefix = "/api/admin/"
@@ -48,14 +50,9 @@ func New(h *handler.Handler, a *auth.Service, tokens *auth.Tokens, requestTimeou
 	app.Get("/healthz", func(c fiber.Ctx) error { return c.SendString("ok") })
 
 	// Контракт и Swagger UI из того же файла, по которому сгенерирован сервер.
-	app.Get("/api/openapi.yaml", func(c fiber.Ctx) error {
-		c.Set(fiber.HeaderContentType, "application/yaml; charset=utf-8")
-		return c.Send(apispec.OpenAPI)
-	})
-	app.Get("/api/docs", func(c fiber.Ctx) error {
-		c.Set(fiber.HeaderContentType, fiber.MIMETextHTMLCharsetUTF8)
-		return c.SendString(swaggerUI)
-	})
+	docs(app, "/api/docs", "/api/openapi.yaml", apispec.OpenAPI)
+	// То же для разработчиков сторонних сервисов: только доступное по токену.
+	docs(app, "/api/docs/external", "/api/external.yaml", apispec.External)
 
 	oas.RegisterHandlers(app, oas.NewStrictHandler(h, nil))
 
@@ -152,7 +149,9 @@ func serve(ctx context.Context, app *fiber.App, ln net.Listener, grace time.Dura
 		logger.WRN("api: соединения закрыты принудительно", "grace", grace, "err", err)
 	}
 
-	<-errCh
+	if err := <-errCh; err != nil {
+		logger.WRN("api: приём соединений завершился ошибкой", "err", err)
+	}
 
 	logger.INF("api stopped")
 
@@ -307,6 +306,20 @@ func accessLog(c fiber.Ctx) error {
 	return err
 }
 
+// docs раздаёт спецификацию и страницу Swagger UI к ней.
+func docs(app *fiber.App, page, specURL string, spec []byte) {
+	html := strings.Replace(swaggerUI, "{{spec}}", specURL, 1)
+
+	app.Get(specURL, func(c fiber.Ctx) error {
+		c.Set(fiber.HeaderContentType, "application/yaml; charset=utf-8")
+		return c.Send(spec)
+	})
+	app.Get(page, func(c fiber.Ctx) error {
+		c.Set(fiber.HeaderContentType, fiber.MIMETextHTMLCharsetUTF8)
+		return c.SendString(html)
+	})
+}
+
 // swaggerUI — страница документации; сам UI — с CDN, контракт — свой.
 const swaggerUI = `<!doctype html>
 <html lang="ru">
@@ -318,7 +331,7 @@ const swaggerUI = `<!doctype html>
 <body>
 <div id="ui"></div>
 <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
-<script>SwaggerUIBundle({url: "/api/openapi.yaml", dom_id: "#ui", withCredentials: true});</script>
+<script>SwaggerUIBundle({url: "{{spec}}", dom_id: "#ui", withCredentials: true});</script>
 </body>
 </html>`
 

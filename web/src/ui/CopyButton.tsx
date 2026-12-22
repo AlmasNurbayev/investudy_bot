@@ -21,7 +21,12 @@ export function CopyButton({ text }: { text: string }) {
 
   return (
     <Button size="sm" onPress={() => void copy()}>
-      {copied ? 'Скопировано' : 'Скопировать'}
+      {/* Обе надписи лежат друг на друге, видна одна: ширина кнопки не меняется, и текст рядом
+          с ней не переносится заново. */}
+      <span className="ui-copy">
+        <span aria-hidden={copied}>Скопировать</span>
+        <span aria-hidden={!copied}>Скопировано</span>
+      </span>
     </Button>
   )
 }

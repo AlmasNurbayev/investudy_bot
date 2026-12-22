@@ -50,6 +50,12 @@
   `internal/api/oas/oas.gen.go` — руками не правится, после правки контракта
   `make generate`. Генератор подключён директивой `tool` в `go.mod`. Тот же файл
   вшит в бинарник (`api/embed.go`) и раздаётся Swagger UI на `/api/docs`.
+- `api/external.yaml` — **спецификация для разработчиков сторонних сервисов**
+  (`/api/external.yaml`, Swagger UI — `/api/docs/external`, оба без входа): только ручки,
+  доступные по токену. Руками не правится: `make generate` собирает её из контракта и
+  введения `api/external.md` (`tools/externalspec`). Ручка, закрытая по токену, помечается
+  в контракте `security: [cookieAuth]`; админская без пометки или забытый `make generate` —
+  упавший тест. Поведение API, важное внешнему сервису, описывать в `external.md`.
 - `internal/api` — транспорт: приложение, middleware сессии, ошибки.
 - `internal/api/handler` — реализация интерфейса, DTO и **все тексты ответов**.
 - `internal/auth` — пароли (argon2id, PHC), сессии, ограничение попыток входа.

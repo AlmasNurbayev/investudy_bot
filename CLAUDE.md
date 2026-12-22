@@ -104,8 +104,8 @@ Telegram-бот на `go-telegram/bot` — демон, читает из Postgre
 `sessions`, `pnl_lines` и `pnl_item_map` с сидом; движок `internal/pnl` (чистая
 функция `Build` над агрегатами `repository.Reader.PnlFacts`) и политика
 `internal/access.For` — по одному экземпляру на оба канала; `cmd/api`. Идёт этап 5 —
-SPA: сделаны каркас, «Пользователи» и «Токены»; дальше — спецификация API для внешнего
-сервиса и ОПиУ.
+SPA: сделаны каркас, «Пользователи», «Токены» и спецификация API для внешнего
+сервиса; дальше — ОПиУ.
 
 ### api
 
@@ -114,6 +114,8 @@ REST API на fiber v3 — демон, как бот. **Подробно — [do
 
 - Контракт — `api/openapi.yaml`, сервер из него генерируется (`internal/api/oas`,
   руками не правится): после правки контракта — `make generate`.
+- `api/external.yaml` — часть контракта для сторонних сервисов, собирается там же из
+  него и `api/external.md`. Ручку, закрытую по токену, помечать `security: [cookieAuth]`.
 - Доступ закрыт по умолчанию: без сессии — только пути из `public` в
   `internal/api/server.go`; права администратора — по префиксу `/api/admin/`.
   Маршрутизация строгая и чувствительная к регистру — иначе префикс обходится.
@@ -233,7 +235,7 @@ make help              # список целей
 make dev-parser        # один прогон парсера
 make dev-api           # REST API локально (cookie без Secure)
 make dev-web           # API и сайт на :5175
-make generate          # сервер и TS-типы из api/openapi.yaml
+make generate          # сервер, TS-типы и спецификация для сервисов из api/openapi.yaml
 make migrate-up        # накатить миграции
 make migrate-down      # откатить последнюю
 make prune             # чистка истории (SCHEME=monthly)
@@ -284,10 +286,10 @@ investudy_bot/
 │   ├── access/        # политика доступа, общая для API и бота
 │   ├── pnl/           # движок ОПиУ, общий для API и бота
 │   └── lib/           # чистые хелперы: period, snapshot, money
-├── api/               # openapi.yaml — контракт + embed.go
+├── api/               # openapi.yaml — контракт, external.* — для сервисов + embed.go
 ├── web/               # SPA: Vite + React + TS
 ├── migrate/           # SQL-миграции + embed.go
-├── tools/             # утилиты разработчика (sheetformulas), в образ не идут
+├── tools/             # утилиты разработчика (sheetformulas, externalspec), в образ не идут
 ├── pg_conf/           # postgresql.conf для стенда
 ├── deploy/            # ОБРАЗЕЦ корневого compose, не запускается; web/ — образ сайта
 ├── docs/              # решения по архитектуре, docs/plans/ — планы

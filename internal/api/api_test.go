@@ -16,7 +16,9 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/guregu/null/v6"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.yaml.in/yaml/v3"
 
+	apispec "investudy_bot/api"
 	"investudy_bot/internal/access"
 	"investudy_bot/internal/api"
 	"investudy_bot/internal/api/handler"
@@ -518,7 +520,7 @@ func TestAuthRequired(t *testing.T) {
 	}
 
 	// Документация открыта без сессии: иначе её не из чего открыть до входа.
-	for _, path := range []string{"/api/docs", "/api/openapi.yaml", "/healthz"} {
+	for _, path := range []string{"/api/docs", "/api/openapi.yaml", "/api/docs/external", "/api/external.yaml", "/healthz"} {
 		if resp := e.do(http.MethodGet, path, "", nil); resp.StatusCode != http.StatusOK {
 			t.Errorf("%s без сессии: %d, ждали 200", path, resp.StatusCode)
 		}
@@ -672,6 +674,69 @@ func TestAdminUsers(t *testing.T) {
 
 	if resp = e.do(http.MethodPut, "/api/admin/users/999999", cookie, update); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("несуществующий пользователь: %d", resp.StatusCode)
+	}
+}
+
+// Спецификация для сервисов не врёт: каждую её ручку токен открывает, а всё
+// админское закрыто и в неё не попало. Токен — администратора: у остальных
+// админка закрыта и без этого.
+func TestExternalSpecMatchesTokenAccess(t *testing.T) {
+	e := setup(t)
+	admin := e.user("cfo", access.CFO, 0, true)
+
+	resp := e.do(http.MethodPost, "/api/admin/tokens", e.login("cfo"), oas.TokenCreate{Name: "BI", UserId: admin.ID})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("issue: %d %s", resp.StatusCode, read(resp))
+	}
+	authorization := "Bearer " + decode[oas.TokenIssued](t, resp).Token
+
+	operations := func(spec []byte) map[string]bool {
+		t.Helper()
+
+		var doc struct {
+			Paths map[string]map[string]any `yaml:"paths"`
+		}
+		if err := yaml.Unmarshal(spec, &doc); err != nil {
+			t.Fatal(err)
+		}
+
+		out := map[string]bool{}
+		for path, item := range doc.Paths {
+			for method := range item {
+				if method != "parameters" {
+					out[strings.ToUpper(method)+" "+path] = true
+				}
+			}
+		}
+
+		return out
+	}
+
+	status := func(op string) int {
+		method, path, _ := strings.Cut(op, " ")
+		return e.bearer(method, strings.ReplaceAll(path, "{id}", "1"), authorization).StatusCode
+	}
+
+	external := operations(apispec.External)
+	if len(external) == 0 {
+		t.Fatal("спецификация для сервисов пуста")
+	}
+	for op := range external {
+		if code := status(op); code != http.StatusOK {
+			t.Errorf("%s есть в спецификации, а по токену отвечает %d", op, code)
+		}
+	}
+
+	for op := range operations(apispec.OpenAPI) {
+		if !strings.Contains(op, " /api/admin/") {
+			continue
+		}
+		if external[op] {
+			t.Errorf("%s — админская, а попала в спецификацию", op)
+		}
+		if code := status(op); code != http.StatusForbidden {
+			t.Errorf("%s по токену: %d, ждали 403", op, code)
+		}
 	}
 }
 

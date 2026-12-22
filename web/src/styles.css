@@ -147,3 +147,12 @@ code {
 .app-secret code {
   overflow-wrap: anywhere;
 }
+
+/* Ссылки на описание API: страница «Токены» и окно выпущенного токена. */
+.app-spec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-sm) var(--inv-space-md);
+  margin-bottom: var(--inv-space-md);
+}

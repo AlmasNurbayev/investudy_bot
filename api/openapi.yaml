@@ -4,7 +4,7 @@ info:
   version: 0.1.0
   description: |
     REST API веб-ОПиУ. Единственный источник правды для контракта: Go-сервер
-    (oapi-codegen) и TS-типы фронта (openapi-typescript) генерируются отсюда.
+    (oapi-codegen) и TS-типы фронта (openapi-typesafe) генерируются отсюда.
 
     Суммы — десятичные строки ("-1234567.89"): NUMERIC(17,2) упирается в
     границу точности Number в JavaScript.
@@ -14,6 +14,10 @@ info:
     `Authorization: Bearer inv_…` — токен выпускает администратор
     (`/api/admin/tokens`); он действует правами своего пользователя, но
     `/api/admin/` по нему закрыт. Решения — docs/plans/pnl-architecture.md.
+
+    Ручка, закрытая по токену, помечена `security: [cookieAuth]`. Остальные попадают
+    в api/external.yaml — спецификацию, которую отдают разработчику стороннего
+    сервиса; её собирает из этого файла `make generate`.
 
 security:
   - cookieAuth: []
@@ -62,6 +66,8 @@ paths:
   /api/auth/logout:
     post:
       operationId: logout
+      security:
+        - cookieAuth: []
       summary: Выход — гасит текущую сессию
       responses:
         '204':
@@ -86,7 +92,7 @@ paths:
   /api/snapshots:
     get:
       operationId: listSnapshots
-      summary: Версии среза для селектора
+      summary: Версии среза — загрузки данных, новейшие первыми
       responses:
         '200':
           description: OK
@@ -115,8 +121,7 @@ paths:
           description: |
             Колонки через запятую, все — выбранной гранулярности:
             `2026-03` (месяц), `2026-Q1` (квартал), `2026` (год).
-            Не больше `max_columns` из ответа (настройка `pnl` в settings, по
-            умолчанию 12). Без колонок — последние `default_months` месяцев
+            Не больше `max_columns` из ответа (по умолчанию 12). Без колонок — последние `default_months` месяцев
             (по умолчанию 6), включая текущий.
           style: form
           explode: false
@@ -284,6 +289,8 @@ paths:
   /api/admin/users:
     get:
       operationId: listUsers
+      security:
+        - cookieAuth: []
       summary: Пользователи (только администратор)
       responses:
         '200':
@@ -300,6 +307,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
     post:
       operationId: createUser
+      security:
+        - cookieAuth: []
       summary: Завести пользователя (только администратор)
       requestBody:
         required: true
@@ -326,6 +335,8 @@ paths:
   /api/admin/users/{id}:
     put:
       operationId: updateUser
+      security:
+        - cookieAuth: []
       summary: Изменить пользователя целиком (только администратор)
       description: |
         PUT, а не PATCH: форма всегда шлёт все поля, и «не прислали» не путается
@@ -361,6 +372,8 @@ paths:
   /api/admin/users/{id}/password:
     put:
       operationId: setUserPassword
+      security:
+        - cookieAuth: []
       summary: Задать пароль пользователю (только администратор)
       description: |
         Старый пароль не спрашивается: менять пароли может только администратор.
@@ -388,6 +401,8 @@ paths:
   /api/admin/divisions:
     get:
       operationId: listDivisions
+      security:
+        - cookieAuth: []
       summary: Подразделения — для выбора у руководителя отдела
       responses:
         '200':
@@ -406,6 +421,8 @@ paths:
   /api/admin/tokens:
     get:
       operationId: listTokens
+      security:
+        - cookieAuth: []
       summary: Токены сторонних сервисов (только администратор)
       description: Все токены, отозванные тоже. Самих токенов в ответе нет.
       responses:
@@ -423,6 +440,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
     post:
       operationId: createToken
+      security:
+        - cookieAuth: []
       summary: Выпустить токен (только администратор)
       description: |
         Токен действует правами пользователя `user_id`: роль, подразделение и
@@ -451,6 +470,8 @@ paths:
   /api/admin/tokens/{id}:
     delete:
       operationId: revokeToken
+      security:
+        - cookieAuth: []
       summary: Отозвать токен (только администратор)
       description: |
         Строка остаётся в списке с `revoked_at`; следующий запрос по токену
@@ -481,7 +502,7 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: Токен стороннего сервиса `inv_…`; админские ручки по нему закрыты.
+      description: Токен стороннего сервиса `inv_…`, выдаёт администратор сайта.
 
   parameters:
     UserID:
@@ -892,7 +913,7 @@ components:
             viewer из старой таблицы бота): last_line тогда ничего не значит.
           type: boolean
         last_line:
-          description: Код последней видимой строки ОПиУ, включительно; null — все.
+          description: Код последней видимой строки ОПиУ, включительно; нет поля — видны все.
           type: string
           nullable: true
 
@@ -915,7 +936,7 @@ components:
       required: [items]
       properties:
         current_id:
-          description: Рабочая версия — новейшая непустая; null — данных нет.
+          description: Рабочая версия — новейшая непустая; нет поля — данных нет.
           type: integer
           format: int64
           nullable: true

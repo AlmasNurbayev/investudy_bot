@@ -12,6 +12,7 @@ import { CopyButton } from '@/ui/CopyButton'
 import { Modal } from '@/ui/overlays'
 import { z } from '@/zod'
 
+import { SpecLinks } from './SpecLinks'
 import { useIssueToken } from './queries'
 
 const schema = z.object({
@@ -76,6 +77,7 @@ function IssuedToken({ issued, onClose }: { issued: TokenIssued; onClose: () => 
         </div>
         После закрытия окна увидеть его снова нельзя. Потеряли — отзовите и выпустите новый.
       </Alert>
+      <SpecLinks />
       <div className="ui-actions">
         <Button variant="primary" onPress={onClose}>
           Готово

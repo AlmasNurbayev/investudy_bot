@@ -62,7 +62,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Версии среза для селектора */
+        /** Версии среза — загрузки данных, новейшие первыми */
         get: operations["listSnapshots"];
         put?: never;
         post?: never;
@@ -481,7 +481,7 @@ export interface components {
              *     viewer из старой таблицы бота): last_line тогда ничего не значит.
              */
             has_report: boolean;
-            /** @description Код последней видимой строки ОПиУ, включительно; null — все. */
+            /** @description Код последней видимой строки ОПиУ, включительно; нет поля — видны все. */
             last_line?: string | null;
         };
         Snapshot: {
@@ -495,7 +495,7 @@ export interface components {
         SnapshotList: {
             /**
              * Format: int64
-             * @description Рабочая версия — новейшая непустая; null — данных нет.
+             * @description Рабочая версия — новейшая непустая; нет поля — данных нет.
              */
             current_id?: number | null;
             /** @description Новейшие первыми. */
@@ -765,8 +765,7 @@ export interface operations {
                 /**
                  * @description Колонки через запятую, все — выбранной гранулярности:
                  *     `2026-03` (месяц), `2026-Q1` (квартал), `2026` (год).
-                 *     Не больше `max_columns` из ответа (настройка `pnl` в settings, по
-                 *     умолчанию 12). Без колонок — последние `default_months` месяцев
+                 *     Не больше `max_columns` из ответа (по умолчанию 12). Без колонок — последние `default_months` месяцев
                  *     (по умолчанию 6), включая текущий.
                  */
                 cols?: string[];

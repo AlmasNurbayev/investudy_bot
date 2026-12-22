@@ -71,7 +71,8 @@ dev-web: web/node_modules ## запустить API и сайт на :5175 (до
 # Обе стороны контракта одной командой: сервер и типы фронта из одного файла
 # не должны разъезжаться из-за забытого второго шага.
 .PHONY: generate
-generate: web/node_modules ## перегенерировать сервер и TS-типы из api/openapi.yaml
+generate: web/node_modules ## перегенерировать сервер, TS-типы и спецификацию для сервисов из api/openapi.yaml
+	go run ./tools/externalspec api/openapi.yaml api/external.md api/external.yaml
 	go generate ./internal/api/oas/
 	cd web && npm run gen:api
 

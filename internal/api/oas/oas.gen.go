@@ -230,7 +230,7 @@ type Me struct {
 	Id        int64 `json:"id"`
 	IsAdmin   bool  `json:"is_admin"`
 
-	// LastLine Код последней видимой строки ОПиУ, включительно; null — все.
+	// LastLine Код последней видимой строки ОПиУ, включительно; нет поля — видны все.
 	LastLine *string `json:"last_line,omitempty"`
 	Login    *string `json:"login,omitempty"`
 	Role     Role    `json:"role"`
@@ -314,7 +314,7 @@ type Snapshot struct {
 
 // SnapshotList defines model for SnapshotList.
 type SnapshotList struct {
-	// CurrentId Рабочая версия — новейшая непустая; null — данных нет.
+	// CurrentId Рабочая версия — новейшая непустая; нет поля — данных нет.
 	CurrentId *int64 `json:"current_id,omitempty"`
 
 	// Items Новейшие первыми.
@@ -503,8 +503,7 @@ type GetPnlParams struct {
 
 	// Cols Колонки через запятую, все — выбранной гранулярности:
 	// `2026-03` (месяц), `2026-Q1` (квартал), `2026` (год).
-	// Не больше `max_columns` из ответа (настройка `pnl` в settings, по
-	// умолчанию 12). Без колонок — последние `default_months` месяцев
+	// Не больше `max_columns` из ответа (по умолчанию 12). Без колонок — последние `default_months` месяцев
 	// (по умолчанию 6), включая текущий.
 	Cols *[]string `form:"cols,omitempty" json:"cols,omitempty"`
 
@@ -596,7 +595,7 @@ type ServerInterface interface {
 	// GetPnl ОПиУ по колонкам одной гранулярности
 	// (GET /api/pnl)
 	GetPnl(c fiber.Ctx, params GetPnlParams) error
-	// ListSnapshots Версии среза для селектора
+	// ListSnapshots Версии среза — загрузки данных, новейшие первыми
 	// (GET /api/snapshots)
 	ListSnapshots(c fiber.Ctx) error
 	// ListTransactions Проводки среза с отборами, постранично
@@ -1856,7 +1855,7 @@ type StrictServerInterface interface {
 	// GetPnl ОПиУ по колонкам одной гранулярности
 	// (GET /api/pnl)
 	GetPnl(ctx context.Context, request GetPnlRequestObject) (GetPnlResponseObject, error)
-	// ListSnapshots Версии среза для селектора
+	// ListSnapshots Версии среза — загрузки данных, новейшие первыми
 	// (GET /api/snapshots)
 	ListSnapshots(ctx context.Context, request ListSnapshotsRequestObject) (ListSnapshotsResponseObject, error)
 	// ListTransactions Проводки среза с отборами, постранично

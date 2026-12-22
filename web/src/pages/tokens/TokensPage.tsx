@@ -9,6 +9,7 @@ import { ConfirmButton } from '@/ui/overlays'
 import { toast } from '@/ui/toast'
 
 import { IssueTokenModal } from './IssueTokenModal'
+import { SpecLinks } from './SpecLinks'
 import { useRevokeToken, useTokens } from './queries'
 import { tokenStatus } from './status'
 
@@ -33,6 +34,7 @@ export default function TokensPage() {
         Токен открывает API стороннему сервису с правами выбранного пользователя, кроме администрирования. Сервис передаёт его в заголовке{' '}
         <code>Authorization: Bearer &lt;токен&gt;</code>.
       </p>
+      <SpecLinks />
       {error && <ErrorAlert error={error} />}
       {(tokens.isPending || users.isPending) && !error && <Loading />}
       {tokens.data && !users.isPending && (

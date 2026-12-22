@@ -165,7 +165,12 @@ func TestRequestTimeout(t *testing.T) {
 	})
 
 	base, stop, done := start(t, app, time.Second)
-	defer func() { stop(); <-done }()
+	defer func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Errorf("остановка: %v", err)
+		}
+	}()
 
 	began := time.Now()
 	code, e := get(base + "/wait")
@@ -186,15 +191,17 @@ func TestRequestTimeout(t *testing.T) {
 
 func TestRouteAccess(t *testing.T) {
 	cases := map[string]string{
-		"/api/auth/login":   "public",
-		"/healthz":          "public",
-		"/api/docs":         "public",
-		"/api/openapi.yaml": "public",
-		"/api/admin/users":  "admin",
-		"/api/pnl":          "session",
-		"/api/dashboard":    "session",
-		"/api/transactions": "session",
-		"/api/dictionaries": "session",
+		"/api/auth/login":    "public",
+		"/healthz":           "public",
+		"/api/docs":          "public",
+		"/api/openapi.yaml":  "public",
+		"/api/docs/external": "public",
+		"/api/external.yaml": "public",
+		"/api/admin/users":   "admin",
+		"/api/pnl":           "session",
+		"/api/dashboard":     "session",
+		"/api/transactions":  "session",
+		"/api/dictionaries":  "session",
 	}
 
 	for path, want := range cases {
