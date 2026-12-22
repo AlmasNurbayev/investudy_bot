@@ -157,6 +157,22 @@ type UserInput struct {
 	Blocked    bool
 }
 
+// APIToken — токен стороннего сервиса (таблица api_tokens). Самого токена
+// здесь нет: он показывается один раз при выпуске, в базе только хеш.
+type APIToken struct {
+	ID   int64
+	Name string
+	// UserID и UserName — чьими правами действует токен; имя — логин, а без
+	// него имя пользователя или Telegram-id.
+	UserID     int64
+	UserName   string
+	CreatedBy  null.Int
+	CreatedAt  time.Time
+	ExpiresAt  null.Time
+	LastUsedAt null.Time
+	RevokedAt  null.Time
+}
+
 // Ref — значение справочника: id и имя.
 type Ref struct {
 	ID   int32

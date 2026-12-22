@@ -10,10 +10,14 @@ info:
     границу точности Number в JavaScript.
 
     Аутентификация — cookie `session` (HttpOnly, SameSite=Lax), same-origin
-    через nginx. Решения — docs/plans/pnl-architecture.md.
+    через nginx. Сторонние сервисы вместо cookie шлют
+    `Authorization: Bearer inv_…` — токен выпускает администратор
+    (`/api/admin/tokens`); он действует правами своего пользователя, но
+    `/api/admin/` по нему закрыт. Решения — docs/plans/pnl-architecture.md.
 
 security:
   - cookieAuth: []
+  - bearerAuth: []
 
 paths:
   /api/auth/login:
@@ -261,12 +265,85 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/admin/tokens:
+    get:
+      operationId: listTokens
+      summary: Токены сторонних сервисов (только администратор)
+      description: Все токены, отозванные тоже. Самих токенов в ответе нет.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Token'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createToken
+      summary: Выпустить токен (только администратор)
+      description: |
+        Токен действует правами пользователя `user_id`: роль, подразделение и
+        блокировка читаются на каждом запросе. Значение `token` показывается
+        один раз — в базе только хеш.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenCreate'
+      responses:
+        '201':
+          description: Выпущен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenIssued'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/admin/tokens/{id}:
+    delete:
+      operationId: revokeToken
+      summary: Отозвать токен (только администратор)
+      description: |
+        Строка остаётся в списке с `revoked_at`; следующий запрос по токену
+        получает 401. Повторный отзыв — не ошибка.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: Отозван
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     cookieAuth:
       type: apiKey
       in: cookie
       name: session
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Токен стороннего сервиса `inv_…`; админские ручки по нему закрыты.
 
   parameters:
     UserID:
@@ -285,13 +362,13 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Unauthorized:
-      description: Нет сессии или она погашена
+      description: Нет сессии или она погашена; токен неизвестен, отозван или истёк
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
     Forbidden:
-      description: Нужны права администратора
+      description: Нужны права администратора (по токену `/api/admin/` закрыт всегда)
       content:
         application/json:
           schema:
@@ -310,6 +387,77 @@ components:
             $ref: '#/components/schemas/Error'
 
   schemas:
+    Token:
+      type: object
+      required: [id, name, user, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        user:
+          description: Чьими правами действует токен; name — логин, иначе имя или Telegram-id.
+          allOf:
+            - $ref: '#/components/schemas/UserRef'
+        created_by:
+          type: integer
+          format: int64
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          description: null — бессрочный.
+          type: string
+          format: date-time
+          nullable: true
+        last_used_at:
+          type: string
+          format: date-time
+          nullable: true
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    UserRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+
+    TokenCreate:
+      type: object
+      required: [name, user_id]
+      properties:
+        name:
+          description: Подпись в списке — для какого сервиса.
+          type: string
+        user_id:
+          type: integer
+          format: int64
+        expires_at:
+          description: Не задан — бессрочный.
+          type: string
+          format: date-time
+          nullable: true
+
+    TokenIssued:
+      type: object
+      required: [token, info]
+      properties:
+        token:
+          description: 'Значение для заголовка Authorization: Bearer. Показывается один раз.'
+          type: string
+          example: inv_3q2-7wEXAMPLE
+        info:
+          $ref: '#/components/schemas/Token'
+
     Error:
       type: object
       required: [message]

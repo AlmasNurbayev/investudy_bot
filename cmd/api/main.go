@@ -64,8 +64,9 @@ func run(ctx context.Context, cfg config.APIConfig) error {
 		return err
 	}
 
-	h := handler.New(authSvc, users.New(store), report.New(repository.NewReader(pool)), store, cfg.CookieSecure)
-	app := api.New(h, authSvc, cfg.Postgres.Timeout)
+	tokens := auth.NewTokens(store)
+	h := handler.New(authSvc, tokens, users.New(store), report.New(repository.NewReader(pool)), store, cfg.CookieSecure)
+	app := api.New(h, authSvc, tokens, cfg.Postgres.Timeout)
 
 	if !cfg.CookieSecure {
 		logger.WRN("API_COOKIE_SECURE=false: cookie сессии уйдёт и по http — только для локального запуска")

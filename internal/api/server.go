@@ -38,12 +38,12 @@ var public = map[string]bool{
 const adminPrefix = "/api/admin/"
 
 // New собирает приложение. requestTimeout — потолок одного запроса (DB_TIMEOUT).
-func New(h *handler.Handler, a *auth.Service, requestTimeout time.Duration) *fiber.App {
+func New(h *handler.Handler, a *auth.Service, tokens *auth.Tokens, requestTimeout time.Duration) *fiber.App {
 	app := newApp(requestTimeout)
 
 	app.Use(recoverer.New())
 	app.Use(accessLog)
-	app.Use(session(h, a))
+	app.Use(session(h, a, tokens))
 
 	app.Get("/healthz", func(c fiber.Ctx) error { return c.SendString("ok") })
 
@@ -192,7 +192,11 @@ func routeAccess(path string) string {
 
 // session — проверка сессии и прав. Кладёт в контекст пользователя и
 // сведения о клиенте; без сессии отвечает 401, без прав на /api/admin/ — 403.
-func session(h *handler.Handler, a *auth.Service) fiber.Handler {
+//
+// Запрос с заголовком Authorization идёт по токену стороннего сервиса, и
+// только по нему: cookie тогда не смотрится, чтобы права запроса не зависели
+// от того, что из двух победило.
+func session(h *handler.Handler, a *auth.Service, tokens *auth.Tokens) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		token := c.Cookies(handler.CookieName)
 
@@ -205,6 +209,10 @@ func session(h *handler.Handler, a *auth.Service) fiber.Handler {
 
 		if public[c.Path()] {
 			return c.Next()
+		}
+
+		if header := c.Get(fiber.HeaderAuthorization); header != "" {
+			return bearer(c, tokens, header)
 		}
 
 		user, cookieTTL, err := a.Authenticate(ctx, token, time.Now())
@@ -229,6 +237,34 @@ func session(h *handler.Handler, a *auth.Service) fiber.Handler {
 
 		return c.Next()
 	}
+}
+
+// bearer пускает запрос по токену стороннего сервиса.
+//
+// Админку токен не открывает даже пользователю с is_admin: токен лежит в
+// конфиге чужого сервиса, и его утечка не должна давать права заводить
+// пользователей и выпускать новые токены.
+func bearer(c fiber.Ctx, tokens *auth.Tokens, header string) error {
+	scheme, secret, _ := strings.Cut(header, " ")
+	if !strings.EqualFold(scheme, "Bearer") || strings.TrimSpace(secret) == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(oas.Error{Message: "Ожидается Authorization: Bearer <токен>"})
+	}
+
+	user, err := tokens.Authenticate(c.Context(), strings.TrimSpace(secret), time.Now())
+	if errors.Is(err, auth.ErrNoToken) {
+		return c.Status(fiber.StatusUnauthorized).JSON(oas.Error{Message: "Токен недействителен"})
+	}
+	if err != nil {
+		return err
+	}
+
+	if strings.HasPrefix(c.Path(), adminPrefix) {
+		return c.Status(fiber.StatusForbidden).JSON(oas.Error{Message: "Администрирование по токену недоступно — войдите на сайт"})
+	}
+
+	c.SetContext(auth.WithUser(c.Context(), user))
+
+	return c.Next()
 }
 
 // errorHandler отвечает JSON-ом контракта на всё, что не разобрал

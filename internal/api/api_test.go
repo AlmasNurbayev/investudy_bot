@@ -73,9 +73,10 @@ func setup(t *testing.T) *env {
 	}
 
 	usersSvc := users.New(store)
-	h := handler.New(authSvc, usersSvc, report.New(repository.NewReader(pool)), store, false)
+	tokens := auth.NewTokens(store)
+	h := handler.New(authSvc, tokens, usersSvc, report.New(repository.NewReader(pool)), store, false)
 
-	e := &env{t: t, app: api.New(h, authSvc, 10*time.Second), pool: pool, users: usersSvc}
+	e := &env{t: t, app: api.New(h, authSvc, tokens, 10*time.Second), pool: pool, users: usersSvc}
 
 	if err = pool.QueryRow(ctx, `SELECT id FROM divisions WHERE name = 'отдел продаж'`).Scan(&e.sales); err != nil {
 		t.Fatalf("division: %v", err)
@@ -152,6 +153,25 @@ func (e *env) user(login string, role access.Role, division int64, admin bool) m
 func (e *env) do(method, path, cookie string, body any) *http.Response {
 	e.t.Helper()
 
+	return e.send(method, path, body, func(req *http.Request) {
+		if cookie != "" {
+			req.AddCookie(&http.Cookie{Name: handler.CookieName, Value: cookie})
+		}
+	})
+}
+
+// bearer выполняет запрос с заголовком Authorization.
+func (e *env) bearer(method, path, authorization string) *http.Response {
+	e.t.Helper()
+
+	return e.send(method, path, nil, func(req *http.Request) {
+		req.Header.Set("Authorization", authorization)
+	})
+}
+
+func (e *env) send(method, path string, body any, prepare func(*http.Request)) *http.Response {
+	e.t.Helper()
+
 	var r io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -162,9 +182,7 @@ func (e *env) do(method, path, cookie string, body any) *http.Response {
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if cookie != "" {
-		req.AddCookie(&http.Cookie{Name: handler.CookieName, Value: cookie})
-	}
+	prepare(req)
 
 	resp, err := e.app.Test(req, fiber.TestConfig{Timeout: 10 * time.Second})
 	if err != nil {
@@ -623,6 +641,117 @@ func TestAdminUsers(t *testing.T) {
 
 	if resp = e.do(http.MethodPut, "/api/admin/users/999999", cookie, update); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("несуществующий пользователь: %d", resp.StatusCode)
+	}
+}
+
+// Токен стороннего сервиса: выпуск один раз, права своего пользователя,
+// админка по нему закрыта даже администратору, отзыв и блокировка — сразу.
+func TestServiceTokens(t *testing.T) {
+	e := setup(t)
+	admin := e.user("cfo", access.CFO, 0, true)
+	head := e.user("head", access.DivisionHead, e.sales, false)
+	cookie := e.login("cfo")
+
+	issue := func(userID int64) oas.TokenIssued {
+		t.Helper()
+
+		resp := e.do(http.MethodPost, "/api/admin/tokens", cookie, oas.TokenCreate{Name: "BI", UserId: userID})
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("issue: %d %s", resp.StatusCode, read(resp))
+		}
+
+		return decode[oas.TokenIssued](t, resp)
+	}
+
+	headTok := issue(head.ID)
+	if !strings.HasPrefix(headTok.Token, auth.TokenPrefix) || headTok.Info.User.Id != head.ID ||
+		headTok.Info.CreatedBy == nil || *headTok.Info.CreatedBy != admin.ID {
+		t.Errorf("выпущен: %+v", headTok)
+	}
+
+	// Права — пользователя токена: руководитель видит то же, что по cookie.
+	byToken := e.bearer(http.MethodGet, "/api/pnl?cols=2026-03", "Bearer "+headTok.Token)
+	if byToken.StatusCode != http.StatusOK {
+		t.Fatalf("pnl по токену: %d %s", byToken.StatusCode, read(byToken))
+	}
+	if got, want := codes(decode[oas.PnlReport](t, byToken)), codes(e.pnl(e.login("head"))); got != want {
+		t.Errorf("по токену строки %s, по сессии %s", got, want)
+	}
+
+	// Админка по токену закрыта даже пользователю с is_admin.
+	adminTok := issue(admin.ID)
+	if resp := e.bearer(http.MethodGet, "/api/me", "Bearer "+adminTok.Token); resp.StatusCode != http.StatusOK {
+		t.Errorf("me по токену администратора: %d", resp.StatusCode)
+	}
+	for _, path := range []string{"/api/admin/users", "/api/admin/tokens"} {
+		if resp := e.bearer(http.MethodGet, path, "Bearer "+adminTok.Token); resp.StatusCode != http.StatusForbidden {
+			t.Errorf("%s по токену: %d", path, resp.StatusCode)
+		}
+	}
+
+	// Заголовок есть — cookie не смотрится: плохой токен с живой cookie — 401.
+	for _, h := range []string{"Bearer inv_forged", "Basic abc", "Bearer ", headTok.Token} {
+		req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+		req.Header.Set("Authorization", h)
+		req.AddCookie(&http.Cookie{Name: handler.CookieName, Value: cookie})
+
+		resp, err := e.app.Test(req, fiber.TestConfig{Timeout: 10 * time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("Authorization %q: %d", h, resp.StatusCode)
+		}
+	}
+
+	// В списке нет самих токенов, но видно последнее использование.
+	listResp := e.do(http.MethodGet, "/api/admin/tokens", cookie, nil)
+	body := read(listResp)
+	if strings.Contains(body, headTok.Token) {
+		t.Error("список отдаёт сами токены")
+	}
+	var list []oas.Token
+	if err := json.Unmarshal([]byte(body), &list); err != nil || len(list) != 2 || list[0].LastUsedAt == nil {
+		t.Errorf("список: %s", body)
+	}
+
+	// Отзыв — следующий запрос 401; повторный отзыв не ошибка.
+	path := "/api/admin/tokens/" + itoa(headTok.Info.Id)
+	for range 2 {
+		if resp := e.do(http.MethodDelete, path, cookie, nil); resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("revoke: %d %s", resp.StatusCode, read(resp))
+		}
+	}
+	if resp := e.bearer(http.MethodGet, "/api/me", "Bearer "+headTok.Token); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("отозванный токен пущен: %d", resp.StatusCode)
+	}
+	if resp := e.do(http.MethodDelete, "/api/admin/tokens/999999", cookie, nil); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("отзыв несуществующего: %d", resp.StatusCode)
+	}
+
+	// Блокировка отзывает токены: разблокировка их не воскрешает.
+	headTok = issue(head.ID)
+	login := head.Login.String
+	division := int32(e.sales)
+	update := oas.UserUpdate{Login: &login, Role: oas.DivisionHead, DivisionId: &division, Blocked: true}
+	if resp := e.do(http.MethodPut, "/api/admin/users/"+itoa(head.ID), cookie, update); resp.StatusCode != http.StatusOK {
+		t.Fatalf("block: %d %s", resp.StatusCode, read(resp))
+	}
+	update.Blocked = false
+	if resp := e.do(http.MethodPut, "/api/admin/users/"+itoa(head.ID), cookie, update); resp.StatusCode != http.StatusOK {
+		t.Fatalf("unblock: %d %s", resp.StatusCode, read(resp))
+	}
+	if resp := e.bearer(http.MethodGet, "/api/me", "Bearer "+headTok.Token); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("токен пережил блокировку: %d", resp.StatusCode)
+	}
+
+	// Выпуск заблокированному и без имени — 400 со всеми причинами.
+	resp := e.do(http.MethodPost, "/api/admin/tokens", cookie, oas.TokenCreate{Name: " ", UserId: 999999})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("неверный выпуск: %d", resp.StatusCode)
+	}
+	if b := decode[oas.Error](t, resp); b.Problems == nil || len(*b.Problems) != 2 {
+		t.Errorf("проблемы: %+v", b)
 	}
 }
 

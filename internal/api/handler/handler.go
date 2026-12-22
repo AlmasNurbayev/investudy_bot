@@ -33,6 +33,7 @@ type Divisions interface {
 
 type Handler struct {
 	auth      *auth.Service
+	tokens    *auth.Tokens
 	users     *users.Service
 	reports   *report.Service
 	divisions Divisions
@@ -44,8 +45,8 @@ type Handler struct {
 
 var _ oas.StrictServerInterface = (*Handler)(nil)
 
-func New(a *auth.Service, u *users.Service, r *report.Service, d Divisions, secureCookie bool) *Handler {
-	return &Handler{auth: a, users: u, reports: r, divisions: d, secure: secureCookie, now: time.Now}
+func New(a *auth.Service, t *auth.Tokens, u *users.Service, r *report.Service, d Divisions, secureCookie bool) *Handler {
+	return &Handler{auth: a, tokens: t, users: u, reports: r, divisions: d, secure: secureCookie, now: time.Now}
 }
 
 // Client — сведения о запросе, нужные обработчикам помимо тела: адрес для

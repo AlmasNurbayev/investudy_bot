@@ -211,6 +211,13 @@ func (r *Users) UpdateUser(ctx context.Context, id int64, in model.UserInput, ch
 			if _, err = tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, id); err != nil {
 				return fmt.Errorf("revoke sessions: %w", err)
 			}
+
+			// Токены сервисов отзываются вместе с сессиями: иначе снятая
+			// блокировка молча вернула бы им доступ, а сессии — нет.
+			if _, err = tx.Exec(ctx,
+				`UPDATE api_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, id); err != nil {
+				return fmt.Errorf("revoke tokens: %w", err)
+			}
 		}
 
 		return nil
