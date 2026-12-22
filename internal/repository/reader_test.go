@@ -95,7 +95,7 @@ func reportRows(t *testing.T, rows []model.Row, excluded []string) []model.Repor
 
 	from, to := march(t)
 
-	report, err := reader.ClosedReport(ctx, id, from, to, excluded)
+	report, err := reader.ClosedReport(ctx, id, everything(t, reader), from, to, excluded)
 	if err != nil {
 		t.Fatalf("closed report: %v", err)
 	}
@@ -239,7 +239,7 @@ func TestClosedReportIsScopedToOneSnapshot(t *testing.T) {
 
 	from, to := march(t)
 
-	report, err := reader.ClosedReport(ctx, second, from, to, nil)
+	report, err := reader.ClosedReport(ctx, second, everything(t, reader), from, to, nil)
 	if err != nil {
 		t.Fatalf("closed report: %v", err)
 	}
@@ -331,32 +331,45 @@ func TestAuthSettingsComeFromMigration(t *testing.T) {
 	}
 }
 
-func TestUserAllowed(t *testing.T) {
+func TestUserByTelegramID(t *testing.T) {
 	reader, _, conn := newReader(t)
 	ctx := context.Background()
 
-	allowed, err := reader.UserAllowed(ctx, 42)
-	if err != nil {
-		t.Fatalf("check: %v", err)
-	}
-	if allowed {
-		t.Error("посторонний пущен к финансовым данным")
+	if _, err := reader.UserByTelegramID(ctx, 42); !errors.Is(err, repository.ErrNotFound) {
+		t.Errorf("посторонний пущен к финансовым данным: %v", err)
 	}
 
-	if _, err = conn.Exec(ctx, `INSERT INTO users (telegram_id, username, role) VALUES (42, 'almas', 'cfo')`); err != nil {
+	if _, err := conn.Exec(ctx, `INSERT INTO users (telegram_id, username, role) VALUES (42, 'almas', 'cfo')`); err != nil {
 		t.Fatalf("insert user: %v", err)
 	}
 
-	if allowed, err = reader.UserAllowed(ctx, 42); err != nil || !allowed {
-		t.Errorf("выданный доступ не сработал: allowed=%v err=%v", allowed, err)
+	if u, err := reader.UserByTelegramID(ctx, 42); err != nil || u.Role != "cfo" {
+		t.Errorf("выданный доступ не сработал: %+v %v", u, err)
 	}
 
 	// Таблица общая с сайтом: заблокированный там не читает отчёт и в боте.
-	if _, err = conn.Exec(ctx, `UPDATE users SET blocked_at = now() WHERE telegram_id = 42`); err != nil {
+	if _, err := conn.Exec(ctx, `UPDATE users SET blocked_at = now() WHERE telegram_id = 42`); err != nil {
 		t.Fatalf("block user: %v", err)
 	}
 
-	if allowed, err = reader.UserAllowed(ctx, 42); err != nil || allowed {
-		t.Errorf("заблокированный пущен к финансовым данным: allowed=%v err=%v", allowed, err)
+	if _, err := reader.UserByTelegramID(ctx, 42); !errors.Is(err, repository.ErrNotFound) {
+		t.Errorf("заблокированный пущен к финансовым данным: %v", err)
 	}
+}
+
+// everything — граница, за которой ничего не скрыто.
+func everything(t *testing.T, reader *repository.Reader) model.TransactionScope {
+	t.Helper()
+
+	items, err := reader.Items(context.Background())
+	if err != nil {
+		t.Fatalf("items: %v", err)
+	}
+
+	scope := model.TransactionScope{NoItem: true}
+	for _, it := range items {
+		scope.ItemIDs = append(scope.ItemIDs, it.ID)
+	}
+
+	return scope
 }

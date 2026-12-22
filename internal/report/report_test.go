@@ -3,6 +3,7 @@ package report
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,7 +26,14 @@ type readerStub struct {
 	settings  model.ClosedReportsSettings
 	rows      []model.ReportRow
 
+	structure *pnl.Structure
+
 	facts []pnl.Fact
+	txs   []model.Transaction
+
+	gotScope  model.TransactionScope
+	gotFilter model.TransactionFilter
+	gotAfter  *model.TransactionKey
 
 	pnlCfg     model.PnlSettings
 	pnlMissing bool
@@ -61,6 +69,10 @@ func (r *readerStub) PnlSettings(context.Context) (model.PnlSettings, error) {
 }
 
 func (r *readerStub) PnlStructure(context.Context) (pnl.Structure, error) {
+	if r.structure != nil {
+		return *r.structure, nil
+	}
+
 	line := int32(1)
 
 	return pnl.Structure{
@@ -86,11 +98,28 @@ func (r *readerStub) ClosedReportsSettings(context.Context) (model.ClosedReports
 }
 
 func (r *readerStub) ClosedReport(
-	_ context.Context, snapshotID int64, from, to time.Time, excluded []string,
+	_ context.Context, snapshotID int64, scope model.TransactionScope, from, to time.Time, excluded []string,
 ) ([]model.ReportRow, error) {
-	r.gotSnapshot, r.gotFrom, r.gotTo, r.gotExcluded = snapshotID, from, to, excluded
+	r.gotSnapshot, r.gotScope, r.gotFrom, r.gotTo, r.gotExcluded = snapshotID, scope, from, to, excluded
 
 	return r.rows, nil
+}
+
+func (r *readerStub) Items(context.Context) ([]pnl.Ref, error) {
+	return []pnl.Ref{{ID: 10, Name: "Доходы"}, {ID: 11, Name: "новая"}}, nil
+}
+
+func (r *readerStub) Transactions(
+	_ context.Context, snapshotID int64, scope model.TransactionScope, f model.TransactionFilter,
+	after *model.TransactionKey, limit int,
+) ([]model.Transaction, error) {
+	r.gotSnapshot, r.gotScope, r.gotFilter, r.gotAfter = snapshotID, scope, f, after
+
+	return r.txs[:min(limit, len(r.txs))], nil
+}
+
+func (r *readerStub) Analytics(context.Context, int64, model.TransactionScope) ([]model.Analytics, error) {
+	return nil, nil
 }
 
 func num(t *testing.T, s string) pgtype.Numeric {
@@ -122,7 +151,7 @@ func TestClosedUsesLatestSnapshotAndPeriodBounds(t *testing.T) {
 		},
 	}
 
-	rep, err := New(reader).Closed(context.Background(), period.PreviousMonth, now())
+	rep, err := New(reader).Closed(context.Background(), access.Full(), period.PreviousMonth, now())
 	if err != nil {
 		t.Fatalf("Closed: %v", err)
 	}
@@ -173,7 +202,7 @@ func TestClosedFallsBackToPreviousSnapshot(t *testing.T) {
 		snapshots: []model.Snapshot{snap(143, 0), snap(142, 70000)},
 	}
 
-	rep, err := New(reader).Closed(context.Background(), period.CurrentMonth, now())
+	rep, err := New(reader).Closed(context.Background(), access.Full(), period.CurrentMonth, now())
 	if err != nil {
 		t.Fatalf("Closed: %v", err)
 	}
@@ -189,7 +218,7 @@ func TestClosedFallsBackToPreviousSnapshot(t *testing.T) {
 func TestClosedWithoutUsableSnapshots(t *testing.T) {
 	reader := &readerStub{snapshots: []model.Snapshot{snap(143, 0)}}
 
-	_, err := New(reader).Closed(context.Background(), period.CurrentMonth, now())
+	_, err := New(reader).Closed(context.Background(), access.Full(), period.CurrentMonth, now())
 	if !errors.Is(err, snapshot.ErrNoSnapshot) {
 		t.Fatalf("err = %v, want ErrNoSnapshot", err)
 	}
@@ -198,7 +227,7 @@ func TestClosedWithoutUsableSnapshots(t *testing.T) {
 func TestClosedRejectsUnknownPeriod(t *testing.T) {
 	reader := &readerStub{snapshots: []model.Snapshot{snap(142, 70000)}}
 
-	if _, err := New(reader).Closed(context.Background(), "last_century", now()); err == nil {
+	if _, err := New(reader).Closed(context.Background(), access.Full(), "last_century", now()); err == nil {
 		t.Fatal("неизвестный период принят молча")
 	}
 }
@@ -276,5 +305,143 @@ func TestPnlLimits(t *testing.T) {
 		if err != nil || got != c.want {
 			t.Errorf("%s: %+v, %v; ждали %+v", name, got, err, c.want)
 		}
+	}
+}
+
+// Без отборов — текущий месяц; следующая страница держится среза и периода
+// первой, а граница доступа берётся из политики заново.
+func TestTransactionsCursorKeepsSnapshotAndPeriod(t *testing.T) {
+	month := time.Date(2026, time.September, 1, 0, 0, 0, 0, time.UTC)
+	reader := &readerStub{
+		snapshots: []model.Snapshot{snap(1, 10)},
+		txs:       []model.Transaction{{ID: 5, Period: month}, {ID: 6, Period: month}},
+	}
+	svc, ctx := New(reader), context.Background()
+
+	first, err := svc.Transactions(ctx, access.Policy{ShowUnmapped: true}, TransactionQuery{Limit: 1}, now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Rows) != 1 || first.NextCursor == "" || !first.From.Equal(month) || !first.To.Equal(month.AddDate(0, 1, 0)) {
+		t.Fatalf("первая страница: %+v", first)
+	}
+	if !reader.gotScope.NoItem || len(reader.gotScope.ItemIDs) != 2 {
+		t.Errorf("граница администратора: %+v", reader.gotScope)
+	}
+
+	reader.snapshots = append([]model.Snapshot{snap(2, 10)}, reader.snapshots...)
+
+	next, err := svc.Transactions(ctx, access.Policy{LastLine: "1", DivisionID: 7},
+		TransactionQuery{Limit: 5, Cursor: first.NextCursor}, now().AddDate(0, 1, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reader.gotSnapshot != 1 || !reader.gotFilter.From.Equal(month) || reader.gotAfter == nil || reader.gotAfter.ID != 5 {
+		t.Errorf("вторая страница: срез %d, отбор %+v, после %+v", reader.gotSnapshot, reader.gotFilter, reader.gotAfter)
+	}
+	if !next.Stale || next.NextCursor != "" {
+		t.Errorf("вторая страница: %+v", next)
+	}
+	if reader.gotScope.NoItem || reader.gotScope.DivisionID != 7 || len(reader.gotScope.ItemIDs) != 1 {
+		t.Errorf("граница руководителя: %+v", reader.gotScope)
+	}
+}
+
+// Сводка бота режется той же границей, что и отчёт сайта, и говорит об этом.
+func TestClosedAppliesPolicy(t *testing.T) {
+	reader := &readerStub{snapshots: []model.Snapshot{snap(1, 10)}}
+	svc, ctx := New(reader), context.Background()
+
+	rep, err := svc.Closed(ctx, access.Policy{LastLine: "1", DivisionID: 7}, period.PreviousMonth, now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := reader.gotScope; g.DivisionID != 7 || g.NoItem || len(g.ItemIDs) != 1 || g.ItemIDs[0] != 10 || !rep.Limited {
+		t.Errorf("руководитель: граница %+v, limited=%v", g, rep.Limited)
+	}
+
+	if rep, err = svc.Closed(ctx, access.Full(), period.PreviousMonth, now()); err != nil {
+		t.Fatal(err)
+	}
+	if g := reader.gotScope; g.DivisionID != 0 || !g.NoItem || len(g.ItemIDs) != 2 || rep.Limited {
+		t.Errorf("полный доступ: граница %+v, limited=%v", g, rep.Limited)
+	}
+}
+
+// Ряды — этот год и те же месяцы прошлого, по всей компании; итоги — без
+// текущего месяца, он не закончен.
+func TestDashboard(t *testing.T) {
+	line := func(v int32) *int32 { return &v }
+	structure := pnl.Structure{
+		Lines: []pnl.Line{
+			{ID: 1, Code: "1.1", Kind: pnl.Section, Sort: 10},
+			{ID: 2, Code: "1.2", Kind: pnl.Section, Sort: 20},
+			{ID: 3, Code: "2", Kind: pnl.Section, Sort: 30},
+			{ID: 4, Code: "4", Kind: pnl.Total, Sort: 40},
+			{ID: 5, Code: "5.1", Kind: pnl.Section, Sort: 50},
+			{ID: 6, Code: "6", Kind: pnl.Total, Sort: 60},
+		},
+		Items: map[string]*int32{"доходы": line(1), "возврат доходов": line(2), "админ. расходы": line(3), "прочие расходы": line(5)},
+	}
+	fact := func(col int, item, sum string) pnl.Fact { return pnl.Fact{Col: col, Item: item, Sum: num(t, sum)} }
+
+	// Март: колонки 0–2 — 2026, 3–5 — 2025.
+	reader := &readerStub{snapshots: []model.Snapshot{snap(2, 0), snap(1, 10)}, structure: &structure, facts: []pnl.Fact{
+		fact(0, "доходы", "1000"), fact(0, "возврат доходов", "-100"), fact(0, "админ. расходы", "-300"), fact(0, "прочие расходы", "-50.50"),
+		fact(1, "доходы", "500"),
+		fact(2, "доходы", "70"),
+		fact(3, "доходы", "10"),
+		fact(5, "доходы", "9000"), fact(5, "админ. расходы", "-1"),
+	}}
+	svc, ctx := New(reader), context.Background()
+
+	d, err := svc.Dashboard(ctx, 0, time.Date(2026, time.March, 31, 23, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	day := func(y int, m time.Month) time.Time { return time.Date(y, m, 1, 0, 0, 0, 0, time.UTC) }
+	if len(reader.gotCols) != 6 || reader.gotDivision != 0 ||
+		!reader.gotCols[0].From.Equal(day(2026, 1)) || !reader.gotCols[2].To.Equal(day(2026, 4)) ||
+		!reader.gotCols[3].From.Equal(day(2025, 1)) || !reader.gotCols[5].To.Equal(day(2025, 4)) {
+		t.Errorf("колонки: %+v", reader.gotCols)
+	}
+	if d.Year != 2026 || d.Months != 3 || d.TotalMonths != 2 || !d.Stale || d.Incomplete || reader.gotSnapshot != 1 {
+		t.Errorf("дашборд: %+v", d)
+	}
+
+	want := map[string]string{
+		"revenue":          "900.00 500.00 70.00 | 10.00 0.00 9000.00 | 1400.00 10.00",
+		"operating_profit": "600.00 500.00 70.00 | 10.00 0.00 8999.00 | 1100.00 10.00",
+		"net_profit":       "549.50 500.00 70.00 | 10.00 0.00 8999.00 | 1049.50 10.00",
+	}
+	join := func(vs []pgtype.Numeric) string {
+		out := make([]string, len(vs))
+		for i, v := range vs {
+			out[i] = money.Decimal(v)
+		}
+
+		return strings.Join(out, " ")
+	}
+	if len(d.Series) != len(want) {
+		t.Fatalf("рядов %d", len(d.Series))
+	}
+	for _, s := range d.Series {
+		got := join(s.Current) + " | " + join(s.Previous) + " | " + join([]pgtype.Numeric{s.CurrentTotal, s.PreviousTotal})
+		if got != want[s.Code] {
+			t.Errorf("%s: %s, ждали %s", s.Code, got, want[s.Code])
+		}
+	}
+
+	// Январь: законченных месяцев нет, итоги нулевые.
+	reader.facts = nil
+	if d, err = svc.Dashboard(ctx, 0, day(2026, 1)); err != nil || d.TotalMonths != 0 || money.Decimal(d.Series[0].CurrentTotal) != "0.00" {
+		t.Errorf("январь: %+v %v", d, err)
+	}
+
+	// Строка пропала из структуры — ошибка, а не нулевой ряд.
+	structure.Lines = structure.Lines[:5]
+	if _, err = svc.Dashboard(ctx, 0, day(2026, 3)); err == nil {
+		t.Error("пропавшая строка 6 не замечена")
 	}
 }

@@ -83,8 +83,11 @@ func (r *Reader) SnapshotByID(ctx context.Context, id int64) (model.Snapshot, er
 //
 // Границы — полуинтервал: верхняя не входит, поэтому знать длину месяца
 // не требуется и щели между периодами не остаётся.
+//
+// scope — граница доступа читателя, обязательная: чужие суммы отсекаются до
+// агрегации и не попадают ни в строки, ни в итог.
 func (r *Reader) ClosedReport(
-	ctx context.Context, snapshotID int64, from, to time.Time, excluded []string,
+	ctx context.Context, snapshotID int64, scope model.TransactionScope, from, to time.Time, excluded []string,
 ) ([]model.ReportRow, error) {
 	// Читается data с явным snapshot_id, а не вью data_current: она прибита
 	// к новейшему срезу по taken_at безусловно, а отчёт показывает новейший
@@ -110,10 +113,10 @@ func (r *Reader) ClosedReport(
 		LEFT JOIN divisions dv ON dv.id = d.division_id
 		LEFT JOIN items     it ON it.id = d.item_id
 		LEFT JOIN sub_items si ON si.id = d.sub_item_id
-		WHERE d.snapshot_id = $1
-		  AND d.period >= $2
-		  AND d.period <  $3
-		  AND (it.name IS NULL OR lower(it.name) <> ALL ($4::text[]))
+		WHERE ` + scopeWhere + `
+		  AND d.period >= $5
+		  AND d.period <  $6
+		  AND (it.name IS NULL OR lower(it.name) <> ALL ($7::text[]))
 		GROUP BY 1, 2, 3
 		ORDER BY 1, 2, 3`
 
@@ -123,7 +126,8 @@ func (r *Reader) ClosedReport(
 		excluded = []string{}
 	}
 
-	rows, err := r.db.Query(ctx, closedReport, snapshotID, from, to, excluded)
+	rows, err := r.db.Query(ctx, closedReport,
+		snapshotID, ids(scope.ItemIDs), scope.NoItem, scope.DivisionID, from, to, excluded)
 	if err != nil {
 		return nil, fmt.Errorf("closed report for snapshot %d: %w", snapshotID, err)
 	}

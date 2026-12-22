@@ -116,7 +116,10 @@ type ClosedReport struct {
 	// Stale — использован не новейший срез: последняя загрузка оказалась
 	// пустой. Читатель должен об этом знать: молча показанные вчерашние
 	// данные выглядят как исправные сегодняшние.
-	Stale       bool
+	Stale bool
+	// Limited — часть данных скрыта границей доступа читателя: итог тогда не
+	// по всей компании, и сказать об этом надо в самом отчёте.
+	Limited     bool
 	Rows        []ReportRow
 	TotalDebet  pgtype.Numeric
 	TotalCredit pgtype.Numeric
@@ -177,4 +180,53 @@ type APIToken struct {
 type Ref struct {
 	ID   int32
 	Name string
+}
+
+// TransactionScope — граница доступа к проводкам: что читателю можно видеть
+// независимо от выбранных им отборов.
+type TransactionScope struct {
+	// ItemIDs — видимые статьи; пусто — ни одной.
+	ItemIDs []int32
+	// NoItem — видны и проводки без статьи.
+	NoItem bool
+	// DivisionID — единственное видимое подразделение; 0 — все.
+	DivisionID int32
+}
+
+// TransactionFilter — отборы читателя. Пустой список — без отбора.
+type TransactionFilter struct {
+	// From, To — полуинтервал учётных периодов.
+	From, To    time.Time
+	ItemIDs     []int32
+	SubItemIDs  []int32
+	DivisionIDs []int32
+}
+
+// TransactionKey — место в порядке выдачи проводок (период, затем id).
+type TransactionKey struct {
+	Period time.Time
+	ID     int64
+}
+
+// Transaction — проводка среза для чтения.
+//
+// Суммы — десятичные строки, как их печатает Postgres: их только показывают,
+// а перевод в float64 терял бы точность. У Ref с ID = 0 ячейка пустая.
+type Transaction struct {
+	ID                                      int64
+	Period                                  time.Time
+	Date                                    null.Time
+	NumOper, TypeOper                       null.String
+	DebetVal, CreditVal, ExRate             null.String
+	Debet, Credit                           null.String
+	Sender, Description, Bank               null.String
+	Organization                            null.String
+	Division, Item, SubItem, FinType, Vid   Ref
+	Comment1, Comment2                      null.String
+	SumDash, SumRevenue, SumCost, SumReturn null.String
+}
+
+// Analytics — сочетание аналитики, встречающееся в проводках среза.
+type Analytics struct {
+	Item, SubItem, Division Ref
 }

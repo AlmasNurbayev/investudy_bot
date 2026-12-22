@@ -159,7 +159,7 @@ func meDTO(u model.User) oas.Me {
 
 	// Роль без политики (не назначена, неизвестна) — не повод не отвечать
 	// на «кто я»: фронт покажет, что отчёт недоступен, а не ошибку входа.
-	if p, err := access.For(policyUser(u)); err == nil {
+	if p, err := access.ForUser(u); err == nil {
 		me.HasReport = true
 		if p.LastLine != "" {
 			me.LastLine = &p.LastLine
@@ -174,20 +174,12 @@ func meDTO(u model.User) oas.Me {
 func policy(ctx context.Context) (access.Policy, error) {
 	u := mustUser(ctx)
 
-	p, err := access.For(policyUser(u))
+	p, err := access.ForUser(u)
 	if err != nil {
 		logger.WRN("no policy", "user", u.ID, "role", u.Role, "err", err)
 	}
 
 	return p, err
-}
-
-func policyUser(u model.User) access.User {
-	return access.User{
-		Role:       access.Role(u.Role),
-		DivisionID: int32(u.DivisionID.Int64),
-		IsAdmin:    u.IsAdmin,
-	}
 }
 
 // mustUser — пользователь запроса. Его кладёт middleware сессии, и без него

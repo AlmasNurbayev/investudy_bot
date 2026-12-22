@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -119,6 +120,7 @@ func publish(t *testing.T, pool *pgxpool.Pool) {
 		row("01.03.2026", 20, "руководство", "прочие доходы", "проценты"),
 		row("01.03.2026", -100, "руководство", "дивиденды", "учредитель"),
 		row("01.03.2026", 5, "отдел продаж", "новая статья", ""),
+		row("01.03.2026", 400, "руководство", "перевод", ""),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -263,11 +265,11 @@ func codes(r oas.PnlReport) string {
 }
 
 // Граница роли: ни одной строки ниже, руководителю — только своё
-// подразделение даже в раскрытии; неразмеченные — только администратору.
+// подразделение даже в раскрытии; неразмеченные — администратору и финдиру.
 func TestPnlPolicyPerRole(t *testing.T) {
 	e := setup(t)
 
-	e.user("cfo", access.CFO, 0, true)
+	e.user("cfo", access.CFO, 0, false)
 	e.user("coo", access.COO, 0, false)
 	e.user("cco", access.CCO, 0, false)
 	e.user("head", access.DivisionHead, e.sales, false)
@@ -769,6 +771,219 @@ func TestPnlBadColumns(t *testing.T) {
 
 	if resp := e.do(http.MethodGet, "/api/pnl?snapshot=999999", cookie, nil); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("несуществующий срез: %d", resp.StatusCode)
+	}
+}
+
+// Дашборд — исключение из границы: ряды по компании одинаковы для всех ролей
+// и сходятся с ОПиУ финдира. Без роли — отказ.
+func TestDashboardSameForAllRoles(t *testing.T) {
+	e := setup(t)
+	e.user("cfo", access.CFO, 0, false)
+	e.user("head", access.DivisionHead, e.sales, false)
+
+	// Данные стенда — за март 2026; переносятся в текущий месяц, чтобы тест
+	// не зависел от даты запуска.
+	now := time.Now()
+	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	if _, err := e.pool.Exec(context.Background(), `UPDATE data SET period = $1`, month); err != nil {
+		t.Fatal(err)
+	}
+
+	get := func(cookie string) oas.Dashboard {
+		resp := e.do(http.MethodGet, "/api/dashboard", cookie, nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("dashboard: %d %s", resp.StatusCode, read(resp))
+		}
+
+		return decode[oas.Dashboard](t, resp)
+	}
+
+	cfo := e.login("cfo")
+	d := get(cfo)
+	if head := get(e.login("head")); !reflect.DeepEqual(d, head) {
+		t.Errorf("руководителю другой дашборд: %+v, финдиру %+v", head, d)
+	}
+
+	n := int(now.Month())
+	if len(d.Months) != n || !d.Months[n-1].Partial || d.TotalMonths != n-1 || d.Year != now.Year() || !d.Incomplete {
+		t.Fatalf("дашборд: %+v", d)
+	}
+
+	want := map[oas.DashboardSeriesCode]string{"revenue": "1700.00", "operating_profit": "1150.00", "net_profit": "1170.00"}
+	for _, s := range d.Series {
+		if len(s.Current) != n || len(s.Previous) != n || s.Current[n-1] != want[s.Code] ||
+			s.CurrentTotal != "0.00" || s.Previous[n-1] != "0.00" {
+			t.Errorf("%s: %+v, текущий месяц ждали %s", s.Code, s, want[s.Code])
+		}
+	}
+
+	if _, err := e.pool.Exec(context.Background(), `UPDATE users SET role = 'viewer' WHERE login = 'cfo'`); err != nil {
+		t.Fatal(err)
+	}
+	if resp := e.do(http.MethodGet, "/api/dashboard", cfo, nil); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("без роли: %d", resp.StatusCode)
+	}
+}
+
+func (e *env) transactions(cookie, query string) oas.TransactionPage {
+	e.t.Helper()
+
+	resp := e.do(http.MethodGet, "/api/transactions?"+query, cookie, nil)
+	if resp.StatusCode != http.StatusOK {
+		e.t.Fatalf("transactions %s: %d %s", query, resp.StatusCode, read(resp))
+	}
+
+	return decode[oas.TransactionPage](e.t, resp)
+}
+
+const march = "from=2026-03-01&to=2026-04-01"
+
+// sums — статьи и суммы страницы; порядок выдачи — порядок загрузки.
+func sums(items []oas.Transaction) string {
+	out := make([]string, len(items))
+	for i, t := range items {
+		item := "—"
+		if t.Item != nil {
+			item = t.Item.Name
+		}
+		out[i] = item + " " + *t.SumDash
+	}
+
+	return strings.Join(out, "; ")
+}
+
+// Детальные данные режет та же граница, что и отчёт: статьи видимых
+// разделов, руководителю — своё подразделение, неразмеченные — администратору.
+// Финдиру — вся таблица, вместе с исключёнными из ОПиУ переводами.
+func TestTransactionsPolicyPerRole(t *testing.T) {
+	e := setup(t)
+	e.user("cfo", access.CFO, 0, false)
+	e.user("admin", access.COO, 0, true)
+	e.user("coo", access.COO, 0, false)
+	e.user("head", access.DivisionHead, e.sales, false)
+
+	coo := "доходы 1000.00; доходы 700.00; произв. расходы -300.00; произв. расходы -200.00; админ. расходы -50.00"
+	cfo := coo + "; прочие доходы 20.00; дивиденды -100.00; новая статья 5.00; перевод 400.00"
+	want := map[string]string{
+		"head":  "доходы 1000.00; произв. расходы -300.00",
+		"coo":   coo,
+		"cfo":   cfo,
+		"admin": coo + "; новая статья 5.00",
+	}
+	wantDicts := map[string]string{
+		"head":  "доходы[курсы] произв. расходы[аренда] | отдел продаж",
+		"coo":   "админ. расходы[аренда] доходы[курсы] произв. расходы[аренда] | ВИ,отдел продаж,руководство",
+		"cfo":   "админ. расходы[аренда] дивиденды[учредитель] доходы[курсы] новая статья[] перевод[] произв. расходы[аренда] прочие доходы[проценты] | ВИ,отдел продаж,руководство",
+		"admin": "админ. расходы[аренда] доходы[курсы] новая статья[] произв. расходы[аренда] | ВИ,отдел продаж,руководство",
+	}
+
+	for login, w := range want {
+		cookie := e.login(login)
+
+		page := e.transactions(cookie, march)
+		if got := sums(page.Items); got != w {
+			t.Errorf("%s видит %q, ждали %q", login, got, w)
+		}
+		if page.NextCursor != nil {
+			t.Errorf("%s: курсор на единственной странице", login)
+		}
+
+		resp := e.do(http.MethodGet, "/api/dictionaries", cookie, nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("dictionaries: %d %s", resp.StatusCode, read(resp))
+		}
+		if got := dicts(decode[oas.Dictionaries](t, resp)); got != wantDicts[login] {
+			t.Errorf("%s: справочники %q, ждали %q", login, got, wantDicts[login])
+		}
+	}
+
+	// Отбор не расширяет границу: чужое подразделение — пусто.
+	var vi int64
+	if err := e.pool.QueryRow(context.Background(), `SELECT id FROM divisions WHERE name = 'ВИ'`).Scan(&vi); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.transactions(e.login("head"), march+"&division="+itoa(vi)); len(got.Items) != 0 {
+		t.Errorf("руководитель получил чужое подразделение: %s", sums(got.Items))
+	}
+	if got := sums(e.transactions(e.login("cfo"), march+"&division="+itoa(vi)).Items); got != "доходы 700.00; произв. расходы -200.00" {
+		t.Errorf("отбор по подразделению: %s", got)
+	}
+}
+
+func dicts(d oas.Dictionaries) string {
+	names := func(refs []oas.Ref) string {
+		out := make([]string, len(refs))
+		for i, r := range refs {
+			out[i] = r.Name
+		}
+
+		return strings.Join(out, ",")
+	}
+
+	items := make([]string, len(d.Items))
+	for i, it := range d.Items {
+		items[i] = it.Name + "[" + names(it.SubItems) + "]"
+	}
+
+	return strings.Join(items, " ") + " | " + names(d.Divisions)
+}
+
+// Обход по курсору собирает ровно то же, что одна большая страница, даже
+// если посреди обхода загрузился новый срез.
+func TestTransactionsPaging(t *testing.T) {
+	e := setup(t)
+	e.user("cfo", access.CFO, 0, true)
+	cookie := e.login("cfo")
+
+	whole := e.transactions(cookie, march)
+
+	var got []oas.Transaction
+	query := march + "&limit=3"
+	for page := 0; ; page++ {
+		if page > 5 {
+			t.Fatal("обход не кончается")
+		}
+
+		p := e.transactions(cookie, query)
+		got = append(got, p.Items...)
+
+		if p.Snapshot.Id != whole.Snapshot.Id {
+			t.Fatalf("страница %d из среза %d, обход начат по %d", page, p.Snapshot.Id, whole.Snapshot.Id)
+		}
+		if p.NextCursor == nil {
+			break
+		}
+		if page == 0 {
+			publish(t, e.pool)
+		}
+
+		// Период и срез можно не повторять: они в курсоре.
+		query = "limit=3&cursor=" + *p.NextCursor
+	}
+
+	if sums(got) != sums(whole.Items) {
+		t.Errorf("по страницам %q, целиком %q", sums(got), sums(whole.Items))
+	}
+
+	if now := e.transactions(cookie, march); now.Snapshot.Id == whole.Snapshot.Id {
+		t.Error("новый обход не перешёл на новый срез")
+	}
+
+	cur := *e.transactions(cookie, march+"&limit=1").NextCursor
+	for _, q := range []string{
+		"cursor=garbage", "cursor=" + cur + "&from=2026-01-01&to=2026-02-01", "cursor=" + cur + "&snapshot=999999",
+		"from=2026-03-01", "from=2026-04-01&to=2026-03-01", "from=март&to=апрель",
+		"limit=0", "limit=1001", "item=abc",
+	} {
+		if resp := e.do(http.MethodGet, "/api/transactions?"+q, cookie, nil); resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", q, resp.StatusCode, read(resp))
+		}
+	}
+
+	for _, path := range []string{"/api/transactions", "/api/dictionaries"} {
+		if resp := e.do(http.MethodGet, path+"?snapshot=999999", cookie, nil); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: несуществующий срез: %d", path, resp.StatusCode)
+		}
 	}
 }
 

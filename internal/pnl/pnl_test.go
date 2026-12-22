@@ -1,6 +1,7 @@
 package pnl
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -237,5 +238,34 @@ func TestBuildErrors(t *testing.T) {
 		if _, err := Build(s, 2, f, last); err == nil {
 			t.Errorf("%s: ошибки нет", name)
 		}
+	}
+}
+
+// Граница статей совпадает с границей строк; исключённых в ней нет,
+// неразмеченные — только с флагом.
+func TestVisibleItems(t *testing.T) {
+	s := Structure{
+		Lines: []Line{
+			{ID: 1, Code: "1.1", Kind: Section, Sort: 10},
+			{ID: 2, Code: "1", Kind: Total, Sort: 20},
+			{ID: 3, Code: "2", Kind: Section, Sort: 30},
+		},
+		Items: map[string]*int32{"доходы": id(1), "админ. расходы": id(3), "перевод": nil},
+	}
+	items := []Ref{{1, " Доходы"}, {2, "админ. расходы"}, {3, "Перевод"}, {4, "новая"}}
+
+	for _, c := range []struct {
+		last     string
+		unmapped bool
+		want     string
+	}{{"1", false, "[1]"}, {"", false, "[1 2]"}, {"1", true, "[1 4]"}, {"", true, "[1 2 4]"}} {
+		got, err := s.VisibleItems(items, c.last, c.unmapped)
+		if err != nil || fmt.Sprint(got) != c.want {
+			t.Errorf("до %q, unmapped=%v: %v %v, ждали %s", c.last, c.unmapped, got, err, c.want)
+		}
+	}
+
+	if _, err := s.VisibleItems(items, "99", false); err == nil {
+		t.Error("неизвестная граница не отвергнута")
 	}
 }

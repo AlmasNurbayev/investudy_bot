@@ -4,21 +4,25 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	tg "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 
+	"investudy_bot/internal/access"
 	"investudy_bot/internal/bot/handler"
 	"investudy_bot/internal/config"
 	"investudy_bot/internal/logger"
+	"investudy_bot/internal/model"
 	"investudy_bot/internal/report"
+	"investudy_bot/internal/repository"
 )
 
 // Users — белый список доступа (реализуется internal/repository.Reader).
 type Users interface {
-	UserAllowed(ctx context.Context, telegramID int64) (bool, error)
+	UserByTelegramID(ctx context.Context, telegramID int64) (model.User, error)
 }
 
 // commands перечисляет команды бота.
@@ -171,6 +175,7 @@ func (b *Bot) menu() []models.BotCommand {
 //
 // Middleware, а не проверка внутри каждого хендлера: забыть её в новой команде
 // проще простого, и цена забывчивости — финансовые данные постороннему.
+// Обработчику достаётся политика автора: что из данных ему можно показать.
 func (b *Bot) allowed(next tg.HandlerFunc) tg.HandlerFunc {
 	return func(ctx context.Context, api *tg.Bot, update *models.Update) {
 		user := sender(update)
@@ -179,11 +184,17 @@ func (b *Bot) allowed(next tg.HandlerFunc) tg.HandlerFunc {
 		}
 
 		if user == b.adminID {
-			next(ctx, api, update)
+			next(handler.WithPolicy(ctx, access.Full()), api, update)
 			return
 		}
 
-		ok, err := b.users.UserAllowed(ctx, user)
+		u, err := b.users.UserByTelegramID(ctx, user)
+		if errors.Is(err, repository.ErrNotFound) {
+			logger.WRN("access denied", "user", user)
+			b.reply(ctx, update, "Нет доступа. Обратитесь к администратору.")
+
+			return
+		}
 		if err != nil {
 			// Ошибка базы — это не отказ в доступе, но и пустить нельзя:
 			// сообщаем как о сбое, чтобы «нет доступа» не сбивало с толку.
@@ -193,14 +204,16 @@ func (b *Bot) allowed(next tg.HandlerFunc) tg.HandlerFunc {
 			return
 		}
 
-		if !ok {
-			logger.WRN("access denied", "user", user)
-			b.reply(ctx, update, "Нет доступа. Обратитесь к администратору.")
+		// Роль не назначена (viewer из старой таблицы) — показывать нечего.
+		policy, err := access.ForUser(u)
+		if err != nil {
+			logger.WRN("no policy", "user", user, "role", u.Role, "err", err)
+			b.reply(ctx, update, "Роль не назначена — отчёт недоступен. Обратитесь к администратору.")
 
 			return
 		}
 
-		next(ctx, api, update)
+		next(handler.WithPolicy(ctx, policy), api, update)
 	}
 }
 

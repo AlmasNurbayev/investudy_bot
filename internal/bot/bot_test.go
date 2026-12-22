@@ -10,10 +10,17 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	tg "github.com/go-telegram/bot"
+	"github.com/go-telegram/bot/models"
+	"github.com/guregu/null/v6"
 
+	"investudy_bot/internal/access"
 	"investudy_bot/internal/bot/handler"
+	"investudy_bot/internal/lib/period"
+	"investudy_bot/internal/model"
+	"investudy_bot/internal/repository"
 )
 
 // Таблица команд кормит и маршрутизацию, и меню Telegram, но написание имени
@@ -131,5 +138,88 @@ func TestPublishCommandsRequest(t *testing.T) {
 		if strings.Contains(body, `"command":"/`) {
 			t.Errorf("имя ушло с ведущей косой чертой — Telegram отвергнет список:\n%s", body)
 		}
+	}
+}
+
+type fakeUsers map[int64]model.User
+
+func (f fakeUsers) UserByTelegramID(_ context.Context, id int64) (model.User, error) {
+	u, ok := f[id]
+	if !ok {
+		return model.User{}, repository.ErrNotFound
+	}
+
+	return u, nil
+}
+
+type fakeReports struct{ got []access.Policy }
+
+func (f *fakeReports) Closed(_ context.Context, p access.Policy, _ period.Kind, _ time.Time) (model.ClosedReport, error) {
+	f.got = append(f.got, p)
+	return model.ClosedReport{Limited: !p.AllData}, nil
+}
+
+// Нажатие кнопки от middleware до отчёта: каждому — политика его роли,
+// постороннему и человеку без роли — отказ без расчёта.
+func TestReportGetsPolicyOfSender(t *testing.T) {
+	var sent []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/sendMessage") {
+			_ = r.ParseMultipartForm(1 << 20)
+			sent = append(sent, r.FormValue("text"))
+			_, _ = w.Write([]byte(`{"ok":true,"result":{}}`))
+
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"result":true}`))
+	}))
+	defer srv.Close()
+
+	api, err := tg.New("test-token", tg.WithServerURL(srv.URL), tg.WithSkipGetMe())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reports := &fakeReports{}
+	b := &Bot{api: api, adminID: 1, users: fakeUsers{
+		2: {Role: "division_head", DivisionID: null.IntFrom(7)},
+		3: {Role: "cfo"},
+		4: {Role: "viewer"},
+	}}
+	handle := b.allowed(handler.NewClosedReports(reports).Report)
+
+	press := func(user int64) string {
+		sent = nil
+		handle(context.Background(), api, &models.Update{CallbackQuery: &models.CallbackQuery{
+			From: models.User{ID: user}, Data: handler.CallbackPrefix + string(period.PreviousMonth),
+			Message: models.MaybeInaccessibleMessage{Message: &models.Message{Chat: models.Chat{ID: user}}},
+		}})
+
+		return strings.Join(sent, "\n")
+	}
+
+	const limited = "доступные вашей роли"
+
+	if text := press(1); strings.Contains(text, limited) || len(reports.got) != 1 || !reports.got[0].AllData {
+		t.Errorf("TELEGRAM_ADMIN_ID: %+v %q", reports.got, text)
+	}
+	if text := press(2); !strings.Contains(text, limited) || len(reports.got) != 2 ||
+		reports.got[1] != (access.Policy{LastLine: "1", DivisionID: 7}) {
+		t.Errorf("руководитель: %+v %q", reports.got, text)
+	}
+	if text := press(3); strings.Contains(text, limited) || len(reports.got) != 3 || !reports.got[2].AllData {
+		t.Errorf("финдир: %+v %q", reports.got, text)
+	}
+	if text := press(4); !strings.Contains(text, "Роль не назначена") || len(reports.got) != 3 {
+		t.Errorf("без роли: %+v %q", reports.got, text)
+	}
+	if text := press(5); !strings.Contains(text, "Нет доступа") || len(reports.got) != 3 {
+		t.Errorf("посторонний: %+v %q", reports.got, text)
+	}
+
+	// Мимо middleware — отказ, а не полный отчёт.
+	handle = handler.NewClosedReports(reports).Report
+	if text := press(1); !strings.Contains(text, "Не удалось") || len(reports.got) != 3 {
+		t.Errorf("без политики: %+v %q", reports.got, text)
 	}
 }

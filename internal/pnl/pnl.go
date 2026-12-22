@@ -226,6 +226,38 @@ func (s Structure) Visible(lastLine string) ([]Line, error) {
 	return nil, fmt.Errorf("граница доступа: строки %q нет в структуре ОПиУ", lastLine)
 }
 
+// VisibleItems отбирает из справочника статьи, проводки которых видны до
+// lastLine включительно, — та же граница, что у строк отчёта, для детальных
+// данных. unmapped добавляет неразмеченные статьи. Исключённых намеренно
+// (движение денег) здесь нет: их видит только тот, кому открыты все данные
+// (access.Policy.AllData), и такому граница по разделам не нужна.
+func (s Structure) VisibleItems(items []Ref, lastLine string, unmapped bool) ([]int32, error) {
+	lines, err := s.Visible(lastLine)
+	if err != nil {
+		return nil, err
+	}
+
+	visible := make(map[int32]bool, len(lines))
+	for _, l := range lines {
+		visible[l.ID] = true
+	}
+
+	mapped := make(map[string]*int32, len(s.Items))
+	for name, line := range s.Items {
+		mapped[NormalizeItem(name)] = line
+	}
+
+	ids := []int32{}
+	for _, it := range items {
+		line, ok := mapped[NormalizeItem(it.Name)]
+		if (!ok && unmapped) || (line != nil && visible[*line]) {
+			ids = append(ids, it.ID)
+		}
+	}
+
+	return ids, nil
+}
+
 // Validate проверяет структуру ОПиУ.
 //
 // В Go, а не ограничениями базы: так решено для проекта целиком — в базе

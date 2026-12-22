@@ -103,8 +103,8 @@ paths:
       summary: ОПиУ по колонкам одной гранулярности
       description: |
         Строки обрезаны границей роли, руководителю отдела — только его
-        подразделение. Неразмеченные статьи видит только администратор,
-        остальным — флаг `incomplete`.
+        подразделение. Неразмеченные статьи видят администратор,
+        учредитель и финдир, остальным — флаг `incomplete`.
       parameters:
         - name: grain
           in: query
@@ -137,6 +137,143 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PnlReport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/dashboard:
+    get:
+      operationId: getDashboard
+      summary: Выручка и прибыль компании помесячно, этот год и прошлый
+      description: |
+        Месяцы с января по текущий и те же месяцы прошлого года, по всей
+        компании — одинаково для всех ролей, руководителю отдела тоже.
+        Считает тот же движок, что `/api/pnl`.
+      parameters:
+        - name: snapshot
+          in: query
+          description: Версия среза; по умолчанию — рабочая (новейшая непустая).
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/transactions:
+    get:
+      operationId: listTransactions
+      summary: Проводки среза с отборами, постранично
+      description: |
+        Только статьи разделов, видимых роли; руководителю отдела — только его
+        подразделение. Учредителю и финдиру — все проводки, включая исключённые
+        из ОПиУ (движение денег). Неразмеченные статьи и проводки без статьи
+        видит ещё и администратор.
+        Отбор вне границы доступа — пустой ответ, а не ошибка.
+
+        Следующая страница — тот же запрос с `cursor` из `next_cursor`. Курсор
+        помнит версию среза и период, поэтому загрузка новых данных посреди
+        обхода страниц не путает; остальные отборы повторяются без изменений.
+
+        Проводки без учётного периода сюда не попадают, как и в отчёт.
+      parameters:
+        - name: from
+          in: query
+          description: Начало учётного периода (`period`), включительно. Без from и to — текущий месяц.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: Конец учётного периода, **не** включительно. Задаётся вместе с from.
+          schema:
+            type: string
+            format: date
+        - name: item
+          in: query
+          description: Id статей через запятую.
+          style: form
+          explode: false
+          schema:
+            $ref: '#/components/schemas/IDs'
+        - name: sub_item
+          in: query
+          description: Id подстатей через запятую.
+          style: form
+          explode: false
+          schema:
+            $ref: '#/components/schemas/IDs'
+        - name: division
+          in: query
+          description: Id подразделений через запятую.
+          style: form
+          explode: false
+          schema:
+            $ref: '#/components/schemas/IDs'
+        - name: snapshot
+          in: query
+          description: Версия среза; по умолчанию — рабочая (новейшая непустая).
+          schema:
+            type: integer
+            format: int64
+        - name: limit
+          in: query
+          description: Строк на странице, от 1 до 1000.
+          schema:
+            type: integer
+            default: 200
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/dictionaries:
+    get:
+      operationId: getDictionaries
+      summary: Статьи с подстатьями и подразделения среза
+      description: |
+        Только то, что встречается в видимых пользователю проводках среза.
+        Подстатья может стоять под несколькими статьями.
+      parameters:
+        - name: snapshot
+          in: query
+          description: Версия среза; по умолчанию — рабочая (новейшая непустая).
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dictionaries'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -494,6 +631,230 @@ components:
         name:
           type: string
 
+    Dashboard:
+      type: object
+      required: [snapshot, year, previous_year, months, total_months, series, incomplete]
+      properties:
+        snapshot:
+          $ref: '#/components/schemas/SnapshotRef'
+        year:
+          type: integer
+        previous_year:
+          type: integer
+        months:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardMonth'
+        total_months:
+          description: |
+            Сколько первых месяцев вошло в `current_total` и `previous_total`:
+            все, кроме текущего. В январе — 0, итоги тогда нулевые.
+          type: integer
+        series:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardSeries'
+        incomplete:
+          description: В этих месяцах есть неразмеченные статьи — цифры неполные.
+          type: boolean
+
+    DashboardMonth:
+      type: object
+      required: [month, title, partial]
+      properties:
+        month:
+          type: integer
+          example: 11
+        title:
+          type: string
+          example: Ноя
+        partial:
+          description: Текущий месяц года `year` — не закончен, с прошлым годом напрямую не сравнивать.
+          type: boolean
+
+    DashboardSeries:
+      type: object
+      required: [code, title, current, previous, current_total, previous_total]
+      properties:
+        code:
+          description: revenue — строки 1.1 + 1.2 ОПиУ, operating_profit — 4, net_profit — 6.
+          type: string
+          enum: [revenue, operating_profit, net_profit]
+        title:
+          type: string
+        current:
+          description: Суммы этого года в порядке `months`.
+          type: array
+          items:
+            $ref: '#/components/schemas/Money'
+        previous:
+          description: Суммы прошлого года в порядке `months`.
+          type: array
+          items:
+            $ref: '#/components/schemas/Money'
+        current_total:
+          $ref: '#/components/schemas/Money'
+        previous_total:
+          $ref: '#/components/schemas/Money'
+
+    IDs:
+      type: array
+      items:
+        type: integer
+        format: int32
+
+    Transaction:
+      type: object
+      description: Проводка листа ДДС. Поле отсутствует — ячейка в листе пустая.
+      required: [id, period]
+      properties:
+        id:
+          description: |
+            Id строки внутри версии среза. В следующем срезе у той же проводки
+            он другой: сопоставлять по нему версии нельзя.
+          type: integer
+          format: int64
+        period:
+          description: Учётный период; отчёт собирается по нему, а не по date.
+          type: string
+          format: date
+        date:
+          type: string
+          format: date
+          nullable: true
+        num_oper:
+          type: string
+          nullable: true
+        type_oper:
+          type: string
+          nullable: true
+        debet_val:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          nullable: true
+        credit_val:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          nullable: true
+        ex_rate:
+          description: Курс, десятичная строка до 8 знаков.
+          type: string
+          nullable: true
+        debet:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          nullable: true
+        credit:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          nullable: true
+        sender:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        bank:
+          type: string
+          nullable: true
+        organization:
+          type: string
+          nullable: true
+        division:
+          allOf:
+            - $ref: '#/components/schemas/Ref'
+          nullable: true
+        item:
+          allOf:
+            - $ref: '#/components/schemas/Ref'
+          nullable: true
+        sub_item:
+          allOf:
+            - $ref: '#/components/schemas/Ref'
+          nullable: true
+        fin_type:
+          allOf:
+            - $ref: '#/components/schemas/Ref'
+          nullable: true
+        vid:
+          allOf:
+            - $ref: '#/components/schemas/Ref'
+          nullable: true
+        comment1:
+          type: string
+          nullable: true
+        comment2:
+          type: string
+          nullable: true
+        sum_dash:
+          description: Сумма со знаком — по ней считается отчёт.
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          nullable: true
+        sum_revenue:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          nullable: true
+        sum_cost:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          nullable: true
+        sum_return:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          nullable: true
+
+    TransactionPage:
+      type: object
+      required: [snapshot, from, to, items]
+      properties:
+        snapshot:
+          $ref: '#/components/schemas/SnapshotRef'
+        from:
+          type: string
+          format: date
+        to:
+          description: Не включительно.
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Transaction'
+        next_cursor:
+          description: Нет — страница последняя.
+          type: string
+          nullable: true
+
+    DictionaryItem:
+      type: object
+      required: [id, name, sub_items]
+      properties:
+        id:
+          type: integer
+          format: int32
+        name:
+          type: string
+        sub_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ref'
+
+    Dictionaries:
+      type: object
+      required: [snapshot, items, divisions]
+      properties:
+        snapshot:
+          $ref: '#/components/schemas/SnapshotRef'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DictionaryItem'
+        divisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ref'
+
     LoginRequest:
       type: object
       required: [login, password]
@@ -671,7 +1032,7 @@ components:
           description: Есть неразмеченные статьи — отчёт неполон.
           type: boolean
         unmapped:
-          description: Только администратору.
+          description: Только администратору, учредителю и финдиру.
           type: array
           items:
             $ref: '#/components/schemas/PnlUnmapped'

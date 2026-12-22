@@ -7,6 +7,8 @@ package access
 import (
 	"errors"
 	"fmt"
+
+	"investudy_bot/internal/model"
 )
 
 // Role — роль пользователя (колонка users.role).
@@ -57,9 +59,13 @@ type Policy struct {
 	// накладывается в запросе до агрегации: чужие суммы не должны попасть
 	// ни в строки, ни в итоги, ни в раскрытие.
 	DivisionID int32
-	// ShowUnmapped — видеть суммы неразмеченных статей. Только администратору:
-	// чинить разметку ему, а остальным достаточно знать, что отчёт неполон.
+	// ShowUnmapped — видеть неразмеченные статьи и проводки без статьи:
+	// администратору, потому что чинить разметку ему, и тем, кто видит все
+	// данные. Остальным достаточно знать, что отчёт неполон.
 	ShowUnmapped bool
+	// AllData — видны все проводки, и исключённые из ОПиУ тоже (переводы,
+	// займы). Учредитель и финдир; is_admin этого не даёт — он не про глубину.
+	AllData bool
 }
 
 // ErrNoDivision — руководитель отдела без подразделения.
@@ -76,7 +82,9 @@ func For(u User) (Policy, error) {
 		return Policy{}, fmt.Errorf("неизвестная роль %q", u.Role)
 	}
 
-	p := Policy{LastLine: last, ShowUnmapped: u.IsAdmin}
+	// Нет последней строки — нет и границы: видно всё, а не только разделы ОПиУ.
+	all := last == ""
+	p := Policy{LastLine: last, ShowUnmapped: u.IsAdmin || all, AllData: all}
 
 	if u.Role == DivisionHead {
 		if u.DivisionID == 0 {
@@ -87,4 +95,15 @@ func For(u User) (Policy, error) {
 	}
 
 	return p, nil
+}
+
+// ForUser — политика пользователя из таблицы users: одна на сайт и бота.
+func ForUser(u model.User) (Policy, error) {
+	return For(User{Role: Role(u.Role), DivisionID: int32(u.DivisionID.Int64), IsAdmin: u.IsAdmin})
+}
+
+// Full — видно всё. Для TELEGRAM_ADMIN_ID: у него может не быть строки в
+// users, а значит, и роли.
+func Full() Policy {
+	return Policy{ShowUnmapped: true, AllData: true}
 }

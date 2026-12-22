@@ -20,23 +20,21 @@ var (
 	ErrConflict = errors.New("conflict")
 )
 
-// UserAllowed проверяет, есть ли пользователь в белом списке и не заблокирован ли он.
-//
-// Таблица users общая с сайтом, поэтому blocked_at проверяется и здесь:
-// заблокированный на сайте не должен читать отчёт из Telegram.
+// UserByTelegramID — пользователь бота; ErrNotFound, если его нет в белом
+// списке или он заблокирован: таблица общая с сайтом, и заблокированный там
+// не должен читать отчёт из Telegram.
 //
 // Администратор из TELEGRAM_ADMIN_ID сюда не попадает и проверяется отдельно
 // в боте: сразу после миграции таблица пуста, и без такого обхода выдать доступ
 // первому пользователю было бы некому.
-func (r *Reader) UserAllowed(ctx context.Context, telegramID int64) (bool, error) {
-	const query = `SELECT EXISTS (SELECT 1 FROM users WHERE telegram_id = $1 AND blocked_at IS NULL)`
-
-	var allowed bool
-	if err := r.db.QueryRow(ctx, query, telegramID).Scan(&allowed); err != nil {
-		return false, fmt.Errorf("check user %d: %w", telegramID, err)
+func (r *Reader) UserByTelegramID(ctx context.Context, telegramID int64) (model.User, error) {
+	u, err := scanUser(r.db.QueryRow(ctx,
+		`SELECT `+userColumns+` `+userFrom+` WHERE u.telegram_id = $1 AND u.blocked_at IS NULL`, telegramID))
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return model.User{}, fmt.Errorf("user by telegram id %d: %w", telegramID, err)
 	}
 
-	return allowed, nil
+	return u, err
 }
 
 // TxQuerier — источник запросов и транзакций (его реализует internal/db.Pool).

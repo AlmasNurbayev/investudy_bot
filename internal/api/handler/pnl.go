@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"errors"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -10,7 +9,6 @@ import (
 	"investudy_bot/internal/api/oas"
 	"investudy_bot/internal/lib/money"
 	"investudy_bot/internal/lib/period"
-	"investudy_bot/internal/lib/snapshot"
 	"investudy_bot/internal/pnl"
 	"investudy_bot/internal/report"
 )
@@ -71,13 +69,10 @@ func (h *Handler) GetPnl(ctx context.Context, req oas.GetPnlRequestObject) (oas.
 	}
 
 	res, err := h.reports.PnL(ctx, pol, snapshotID, cols)
-	switch {
-	case errors.Is(err, report.ErrSnapshotNotFound):
-		return oas.GetPnl404JSONResponse{NotFoundJSONResponse: oas.NotFoundJSONResponse{Message: err.Error()}}, nil
-	case errors.Is(err, snapshot.ErrNoSnapshot):
-		return oas.GetPnl404JSONResponse{NotFoundJSONResponse: oas.NotFoundJSONResponse{
-			Message: "Данных ещё нет: ни одной загрузки из Google Sheets."}}, nil
-	case err != nil:
+	if msg, ok := noSnapshot(err); ok {
+		return oas.GetPnl404JSONResponse{NotFoundJSONResponse: msg}, nil
+	}
+	if err != nil {
 		return nil, err
 	}
 
@@ -93,11 +88,7 @@ func badRequest(msg string) oas.GetPnl400JSONResponse {
 func pnlReport(res report.PnL, showUnmapped bool, maxColumns int) oas.GetPnl200JSONResponse {
 	out := oas.GetPnl200JSONResponse{
 		MaxColumns: maxColumns,
-		Snapshot: oas.SnapshotRef{
-			Id:      res.Snapshot.ID,
-			TakenAt: res.Snapshot.TakenAt.Time,
-			Stale:   res.Stale,
-		},
+		Snapshot:   snapshotRef(res.Snapshot, res.Stale),
 		Columns:    make([]oas.Column, len(res.Columns)),
 		Lines:      make([]oas.PnlLine, len(res.Report.Lines)),
 		Incomplete: len(res.Report.Unmapped) > 0,

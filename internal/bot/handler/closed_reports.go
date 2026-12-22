@@ -13,6 +13,7 @@ import (
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 
+	"investudy_bot/internal/access"
 	"investudy_bot/internal/lib/period"
 	"investudy_bot/internal/lib/snapshot"
 	"investudy_bot/internal/logger"
@@ -31,7 +32,15 @@ const CallbackPrefix = "closed:"
 
 // Reports — источник отчётов (реализуется internal/report.Service).
 type Reports interface {
-	Closed(ctx context.Context, kind period.Kind, now time.Time) (model.ClosedReport, error)
+	Closed(ctx context.Context, policy access.Policy, kind period.Kind, now time.Time) (model.ClosedReport, error)
+}
+
+type policyKey struct{}
+
+// WithPolicy кладёт в контекст политику доступа автора апдейта — это делает
+// middleware бота.
+func WithPolicy(ctx context.Context, p access.Policy) context.Context {
+	return context.WithValue(ctx, policyKey{}, p)
 }
 
 type ClosedReports struct {
@@ -86,7 +95,17 @@ func (h *ClosedReports) Report(ctx context.Context, b *bot.Bot, update *models.U
 	chatID := q.Message.Message.Chat.ID
 	kind := period.Kind(q.Data[len(CallbackPrefix):])
 
-	rep, err := h.reports.Closed(ctx, kind, time.Now())
+	// Без политики — отказ, а не «видно всё»: обработчик, оказавшийся мимо
+	// middleware, не должен раскрыть отчёт.
+	policy, ok := ctx.Value(policyKey{}).(access.Policy)
+	if !ok {
+		logger.ERROR("closed report without policy", "user", q.From.ID)
+		send(ctx, b, chatID, failure(nil), nil)
+
+		return
+	}
+
+	rep, err := h.reports.Closed(ctx, policy, kind, time.Now())
 	if err != nil {
 		logger.ERROR("closed report", "kind", kind, "user", q.From.ID, "err", err)
 		send(ctx, b, chatID, failure(err), nil)

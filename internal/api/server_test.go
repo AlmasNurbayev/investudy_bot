@@ -192,6 +192,9 @@ func TestRouteAccess(t *testing.T) {
 		"/api/openapi.yaml": "public",
 		"/api/admin/users":  "admin",
 		"/api/pnl":          "session",
+		"/api/dashboard":    "session",
+		"/api/transactions": "session",
+		"/api/dictionaries": "session",
 	}
 
 	for path, want := range cases {

@@ -94,6 +94,19 @@ func DefaultColumns(now time.Time, months int) []Column {
 	return out
 }
 
+// YearMonths — первые months месяцев года.
+func YearMonths(year, months int) []Range {
+	out := make([]Range, months)
+	for i := range out {
+		out[i] = monthColumn(time.Date(year, time.Month(i+1), 1, 0, 0, 0, 0, time.UTC)).Range
+	}
+
+	return out
+}
+
+// ShortMonth — короткое имя месяца: «Янв».
+func ShortMonth(m time.Month) string { return shortMonths[m-1] }
+
 func parseColumn(g Grain, key string) (Column, error) {
 	bad := func() (Column, error) {
 		return Column{}, fmt.Errorf("колонка %q не похожа на %s", key, example[g])

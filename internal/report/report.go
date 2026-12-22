@@ -36,10 +36,13 @@ type Reader interface {
 	ListSnapshots(ctx context.Context, limit int) ([]model.Snapshot, error)
 	SnapshotByID(ctx context.Context, id int64) (model.Snapshot, error)
 	ClosedReportsSettings(ctx context.Context) (model.ClosedReportsSettings, error)
-	ClosedReport(ctx context.Context, snapshotID int64, from, to time.Time, excluded []string) ([]model.ReportRow, error)
+	ClosedReport(ctx context.Context, snapshotID int64, scope model.TransactionScope, from, to time.Time, excluded []string) ([]model.ReportRow, error)
 	PnlSettings(ctx context.Context) (model.PnlSettings, error)
 	PnlStructure(ctx context.Context) (pnl.Structure, error)
 	PnlFacts(ctx context.Context, snapshotID int64, cols []period.Range, divisionID int32) ([]pnl.Fact, error)
+	Items(ctx context.Context) ([]pnl.Ref, error)
+	Transactions(ctx context.Context, snapshotID int64, scope model.TransactionScope, f model.TransactionFilter, after *model.TransactionKey, limit int) ([]model.Transaction, error)
+	Analytics(ctx context.Context, snapshotID int64, scope model.TransactionScope) ([]model.Analytics, error)
 }
 
 type Service struct {
@@ -50,11 +53,11 @@ func New(reader Reader) *Service {
 	return &Service{reader: reader}
 }
 
-// Closed считает сводку по закрытому периоду.
+// Closed считает сводку по закрытому периоду для читателя с политикой policy.
 //
 // now приходит параметром, а не берётся внутри: так период считается от одного
 // момента на весь вызов и тест может задать любую дату.
-func (s *Service) Closed(ctx context.Context, kind period.Kind, now time.Time) (model.ClosedReport, error) {
+func (s *Service) Closed(ctx context.Context, policy access.Policy, kind period.Kind, now time.Time) (model.ClosedReport, error) {
 	rng, err := period.Resolve(kind, now)
 	if err != nil {
 		return model.ClosedReport{}, err
@@ -77,7 +80,12 @@ func (s *Service) Closed(ctx context.Context, kind period.Kind, now time.Time) (
 		return model.ClosedReport{}, err
 	}
 
-	rows, err := s.reader.ClosedReport(ctx, current.ID, rng.From, rng.To, lower(cfg.ExcludedItems))
+	scope, err := s.scope(ctx, policy)
+	if err != nil {
+		return model.ClosedReport{}, err
+	}
+
+	rows, err := s.reader.ClosedReport(ctx, current.ID, scope, rng.From, rng.To, lower(cfg.ExcludedItems))
 	if err != nil {
 		return model.ClosedReport{}, err
 	}
@@ -88,6 +96,7 @@ func (s *Service) Closed(ctx context.Context, kind period.Kind, now time.Time) (
 		// Первый элемент списка — новейшая версия; если считали не по ней,
 		// значит последняя загрузка была пустой и данные не самые свежие.
 		Stale:       len(snapshots) > 0 && snapshots[0].ID != current.ID,
+		Limited:     !policy.AllData,
 		Rows:        rows,
 		TotalDebet:  money.Sum(column(rows, func(r model.ReportRow) pgtype.Numeric { return r.Debet })),
 		TotalCredit: money.Sum(column(rows, func(r model.ReportRow) pgtype.Numeric { return r.Credit })),
@@ -191,28 +200,9 @@ type PnL struct {
 func (s *Service) PnL(
 	ctx context.Context, policy access.Policy, snapshotID int64, cols []period.Column,
 ) (PnL, error) {
-	newest, err := s.reader.ListSnapshots(ctx, snapshotCandidates)
+	current, stale, err := s.resolve(ctx, snapshotID)
 	if err != nil {
 		return PnL{}, err
-	}
-
-	var current model.Snapshot
-	if snapshotID == 0 {
-		if current, err = snapshot.Latest(newest); err != nil {
-			return PnL{}, err
-		}
-	} else {
-		if current, err = s.reader.SnapshotByID(ctx, snapshotID); err != nil {
-			if errors.Is(err, repository.ErrNotFound) {
-				return PnL{}, ErrSnapshotNotFound
-			}
-
-			return PnL{}, err
-		}
-
-		if !snapshot.Usable(current) {
-			return PnL{}, ErrSnapshotNotFound
-		}
 	}
 
 	structure, err := s.reader.PnlStructure(ctx)
@@ -237,8 +227,37 @@ func (s *Service) PnL(
 
 	return PnL{
 		Snapshot: current,
-		Stale:    len(newest) > 0 && newest[0].ID != current.ID,
+		Stale:    stale,
 		Columns:  cols,
 		Report:   rep,
 	}, nil
+}
+
+// resolve выбирает версию среза: snapshotID = 0 — рабочая, иначе заданная.
+// stale — выбрана не новейшая.
+func (s *Service) resolve(ctx context.Context, snapshotID int64) (current model.Snapshot, stale bool, err error) {
+	newest, err := s.reader.ListSnapshots(ctx, snapshotCandidates)
+	if err != nil {
+		return model.Snapshot{}, false, err
+	}
+
+	if snapshotID == 0 {
+		if current, err = snapshot.Latest(newest); err != nil {
+			return model.Snapshot{}, false, err
+		}
+	} else {
+		if current, err = s.reader.SnapshotByID(ctx, snapshotID); err != nil {
+			if errors.Is(err, repository.ErrNotFound) {
+				return model.Snapshot{}, false, ErrSnapshotNotFound
+			}
+
+			return model.Snapshot{}, false, err
+		}
+
+		if !snapshot.Usable(current) {
+			return model.Snapshot{}, false, ErrSnapshotNotFound
+		}
+	}
+
+	return current, len(newest) > 0 && newest[0].ID != current.ID, nil
 }

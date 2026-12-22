@@ -44,11 +44,16 @@ func renderClosed(rep model.ClosedReport) []string {
 		sections = append(sections, renderDivision(d))
 	}
 
+	total := "Все подразделения"
+	if rep.Limited {
+		total = "Доступно вам"
+	}
+
 	sections = append(sections, section{
 		title: "💰 <b>ИТОГО</b>",
 		lines: []string{
 			row("", debetTitle, creditTitle),
-			row("Все подразделения", rep.TotalDebet, rep.TotalCredit),
+			row(total, rep.TotalDebet, rep.TotalCredit),
 		},
 	})
 
@@ -70,6 +75,11 @@ func header(rep model.ClosedReport) string {
 	// оговорки, выглядят как сегодняшние, и расхождение всплывёт не здесь.
 	if rep.Stale {
 		b.WriteString("\n⚠️ <i>последняя загрузка пустая, показан предыдущий срез</i>")
+	}
+
+	// Итог без оговорки читался бы как итог компании.
+	if rep.Limited {
+		b.WriteString("\n🔒 <i>только статьи и подразделения, доступные вашей роли</i>")
 	}
 
 	return b.String()

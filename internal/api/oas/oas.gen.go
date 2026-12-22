@@ -14,6 +14,27 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for DashboardSeriesCode.
+const (
+	NetProfit       DashboardSeriesCode = "net_profit"
+	OperatingProfit DashboardSeriesCode = "operating_profit"
+	Revenue         DashboardSeriesCode = "revenue"
+)
+
+// Valid indicates whether the value is a known member of the DashboardSeriesCode enum.
+func (e DashboardSeriesCode) Valid() bool {
+	switch e {
+	case NetProfit:
+		return true
+	case OperatingProfit:
+		return true
+	case Revenue:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Grain.
 const (
 	Month   Grain = "month"
@@ -112,6 +133,73 @@ type Column struct {
 	To openapi_types.Date `json:"to"`
 }
 
+// Dashboard defines model for Dashboard.
+type Dashboard struct {
+	// Incomplete В этих месяцах есть неразмеченные статьи — цифры неполные.
+	Incomplete   bool              `json:"incomplete"`
+	Months       []DashboardMonth  `json:"months"`
+	PreviousYear int               `json:"previous_year"`
+	Series       []DashboardSeries `json:"series"`
+	Snapshot     SnapshotRef       `json:"snapshot"`
+
+	// TotalMonths Сколько первых месяцев вошло в `current_total` и `previous_total`:
+	// все, кроме текущего. В январе — 0, итоги тогда нулевые.
+	TotalMonths int `json:"total_months"`
+	Year        int `json:"year"`
+}
+
+// DashboardMonth defines model for DashboardMonth.
+type DashboardMonth struct {
+	// Month Example: 11
+	Month int `json:"month"`
+
+	// Partial Текущий месяц года `year` — не закончен, с прошлым годом напрямую не сравнивать.
+	Partial bool `json:"partial"`
+
+	// Title Example: Ноя
+	Title string `json:"title"`
+}
+
+// DashboardSeries defines model for DashboardSeries.
+type DashboardSeries struct {
+	// Code revenue — строки 1.1 + 1.2 ОПиУ, operating_profit — 4, net_profit — 6.
+	Code DashboardSeriesCode `json:"code"`
+
+	// Current Суммы этого года в порядке `months`.
+	Current []Money `json:"current"`
+
+	// CurrentTotal Десятичная строка, точка, два знака.
+	//
+	// Example: -410997534.18
+	CurrentTotal Money `json:"current_total"`
+
+	// Previous Суммы прошлого года в порядке `months`.
+	Previous []Money `json:"previous"`
+
+	// PreviousTotal Десятичная строка, точка, два знака.
+	//
+	// Example: -410997534.18
+	PreviousTotal Money  `json:"previous_total"`
+	Title         string `json:"title"`
+}
+
+// DashboardSeriesCode revenue — строки 1.1 + 1.2 ОПиУ, operating_profit — 4, net_profit — 6.
+type DashboardSeriesCode string
+
+// Dictionaries defines model for Dictionaries.
+type Dictionaries struct {
+	Divisions []Ref            `json:"divisions"`
+	Items     []DictionaryItem `json:"items"`
+	Snapshot  SnapshotRef      `json:"snapshot"`
+}
+
+// DictionaryItem defines model for DictionaryItem.
+type DictionaryItem struct {
+	Id       int32  `json:"id"`
+	Name     string `json:"name"`
+	SubItems []Ref  `json:"sub_items"`
+}
+
 // Error defines model for Error.
 type Error struct {
 	Message string `json:"message"`
@@ -122,6 +210,9 @@ type Error struct {
 
 // Grain defines model for Grain.
 type Grain string
+
+// IDs defines model for IDs.
+type IDs = []int32
 
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
@@ -194,7 +285,7 @@ type PnlReport struct {
 	MaxColumns int         `json:"max_columns"`
 	Snapshot   SnapshotRef `json:"snapshot"`
 
-	// Unmapped Только администратору.
+	// Unmapped Только администратору, учредителю и финдиру.
 	Unmapped *[]PnlUnmapped `json:"unmapped,omitempty"`
 }
 
@@ -275,6 +366,57 @@ type TokenIssued struct {
 	Token string `json:"token"`
 }
 
+// Transaction Проводка листа ДДС. Поле отсутствует — ячейка в листе пустая.
+type Transaction struct {
+	Bank        *string             `json:"bank,omitempty"`
+	Comment1    *string             `json:"comment1,omitempty"`
+	Comment2    *string             `json:"comment2,omitempty"`
+	Credit      *Money              `json:"credit,omitempty"`
+	CreditVal   *Money              `json:"credit_val,omitempty"`
+	Date        *openapi_types.Date `json:"date,omitempty"`
+	Debet       *Money              `json:"debet,omitempty"`
+	DebetVal    *Money              `json:"debet_val,omitempty"`
+	Description *string             `json:"description,omitempty"`
+	Division    *Ref                `json:"division,omitempty"`
+
+	// ExRate Курс, десятичная строка до 8 знаков.
+	ExRate  *string `json:"ex_rate,omitempty"`
+	FinType *Ref    `json:"fin_type,omitempty"`
+
+	// Id Id строки внутри версии среза. В следующем срезе у той же проводки
+	// он другой: сопоставлять по нему версии нельзя.
+	Id           int64   `json:"id"`
+	Item         *Ref    `json:"item,omitempty"`
+	NumOper      *string `json:"num_oper,omitempty"`
+	Organization *string `json:"organization,omitempty"`
+
+	// Period Учётный период; отчёт собирается по нему, а не по date.
+	Period  openapi_types.Date `json:"period"`
+	Sender  *string            `json:"sender,omitempty"`
+	SubItem *Ref               `json:"sub_item,omitempty"`
+	SumCost *Money             `json:"sum_cost,omitempty"`
+
+	// SumDash Сумма со знаком — по ней считается отчёт.
+	SumDash    *Money  `json:"sum_dash,omitempty"`
+	SumReturn  *Money  `json:"sum_return,omitempty"`
+	SumRevenue *Money  `json:"sum_revenue,omitempty"`
+	TypeOper   *string `json:"type_oper,omitempty"`
+	Vid        *Ref    `json:"vid,omitempty"`
+}
+
+// TransactionPage defines model for TransactionPage.
+type TransactionPage struct {
+	From  openapi_types.Date `json:"from"`
+	Items []Transaction      `json:"items"`
+
+	// NextCursor Нет — страница последняя.
+	NextCursor *string     `json:"next_cursor,omitempty"`
+	Snapshot   SnapshotRef `json:"snapshot"`
+
+	// To Не включительно.
+	To openapi_types.Date `json:"to"`
+}
+
 // User defines model for User.
 type User struct {
 	BlockedAt   *time.Time `json:"blocked_at,omitempty"`
@@ -342,6 +484,18 @@ type NotFound = Error
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = Error
 
+// GetDashboardParams defines parameters for GetDashboard.
+type GetDashboardParams struct {
+	// Snapshot Версия среза; по умолчанию — рабочая (новейшая непустая).
+	Snapshot *int64 `form:"snapshot,omitempty" json:"snapshot,omitempty"`
+}
+
+// GetDictionariesParams defines parameters for GetDictionaries.
+type GetDictionariesParams struct {
+	// Snapshot Версия среза; по умолчанию — рабочая (новейшая непустая).
+	Snapshot *int64 `form:"snapshot,omitempty" json:"snapshot,omitempty"`
+}
+
 // GetPnlParams defines parameters for GetPnl.
 type GetPnlParams struct {
 	Grain *Grain `form:"grain,omitempty" json:"grain,omitempty"`
@@ -355,6 +509,31 @@ type GetPnlParams struct {
 
 	// Snapshot Версия среза; по умолчанию — рабочая (новейшая непустая).
 	Snapshot *int64 `form:"snapshot,omitempty" json:"snapshot,omitempty"`
+}
+
+// ListTransactionsParams defines parameters for ListTransactions.
+type ListTransactionsParams struct {
+	// From Начало учётного периода (`period`), включительно. Без from и to — текущий месяц.
+	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Конец учётного периода, **не** включительно. Задаётся вместе с from.
+	To *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
+
+	// Item Id статей через запятую.
+	Item *IDs `form:"item,omitempty" json:"item,omitempty"`
+
+	// SubItem Id подстатей через запятую.
+	SubItem *IDs `form:"sub_item,omitempty" json:"sub_item,omitempty"`
+
+	// Division Id подразделений через запятую.
+	Division *IDs `form:"division,omitempty" json:"division,omitempty"`
+
+	// Snapshot Версия среза; по умолчанию — рабочая (новейшая непустая).
+	Snapshot *int64 `form:"snapshot,omitempty" json:"snapshot,omitempty"`
+
+	// Limit Строк на странице, от 1 до 1000.
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // CreateTokenJSONRequestBody defines body for CreateToken for application/json ContentType.
@@ -404,6 +583,12 @@ type ServerInterface interface {
 	// Logout Выход — гасит текущую сессию
 	// (POST /api/auth/logout)
 	Logout(c fiber.Ctx) error
+	// GetDashboard Выручка и прибыль компании помесячно, этот год и прошлый
+	// (GET /api/dashboard)
+	GetDashboard(c fiber.Ctx, params GetDashboardParams) error
+	// GetDictionaries Статьи с подстатьями и подразделения среза
+	// (GET /api/dictionaries)
+	GetDictionaries(c fiber.Ctx, params GetDictionariesParams) error
 	// GetMe Текущий пользователь и его граница доступа
 	// (GET /api/me)
 	GetMe(c fiber.Ctx) error
@@ -413,6 +598,9 @@ type ServerInterface interface {
 	// ListSnapshots Версии среза для селектора
 	// (GET /api/snapshots)
 	ListSnapshots(c fiber.Ctx) error
+	// ListTransactions Проводки среза с отборами, постранично
+	// (GET /api/transactions)
+	ListTransactions(c fiber.Ctx, params ListTransactionsParams) error
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -637,6 +825,80 @@ func (siw *ServerInterfaceWrapper) Logout(c fiber.Ctx) error {
 	return handler(c)
 }
 
+// GetDashboard operation middleware
+func (siw *ServerInterfaceWrapper) GetDashboard(c fiber.Ctx) error {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetDashboardParams
+
+	var query url.Values
+	query, err = url.ParseQuery(string(c.Request().URI().QueryString()))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for query string: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "snapshot" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "snapshot", query, &params.Snapshot, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter snapshot: %w", err).Error())
+	}
+
+	handler := func(c fiber.Ctx) error {
+		return siw.Handler.GetDashboard(c, params)
+	}
+
+	for i := len(siw.HandlerMiddlewares) - 1; i >= 0; i-- {
+		m := siw.HandlerMiddlewares[i]
+		next := handler
+		handler = func(c fiber.Ctx) error {
+			return m(c, next)
+		}
+	}
+
+	return handler(c)
+}
+
+// GetDictionaries operation middleware
+func (siw *ServerInterfaceWrapper) GetDictionaries(c fiber.Ctx) error {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetDictionariesParams
+
+	var query url.Values
+	query, err = url.ParseQuery(string(c.Request().URI().QueryString()))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for query string: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "snapshot" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "snapshot", query, &params.Snapshot, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter snapshot: %w", err).Error())
+	}
+
+	handler := func(c fiber.Ctx) error {
+		return siw.Handler.GetDictionaries(c, params)
+	}
+
+	for i := len(siw.HandlerMiddlewares) - 1; i >= 0; i-- {
+		m := siw.HandlerMiddlewares[i]
+		next := handler
+		handler = func(c fiber.Ctx) error {
+			return m(c, next)
+		}
+	}
+
+	return handler(c)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(c fiber.Ctx) error {
 
@@ -724,6 +986,92 @@ func (siw *ServerInterfaceWrapper) ListSnapshots(c fiber.Ctx) error {
 	return handler(c)
 }
 
+// ListTransactions operation middleware
+func (siw *ServerInterfaceWrapper) ListTransactions(c fiber.Ctx) error {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTransactionsParams
+
+	var query url.Values
+	query, err = url.ParseQuery(string(c.Request().URI().QueryString()))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for query string: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", query, &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter from: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", query, &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter to: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "item" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", false, false, "item", query, &params.Item, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter item: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "sub_item" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", false, false, "sub_item", query, &params.SubItem, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter sub_item: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "division" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", false, false, "division", query, &params.Division, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter division: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "snapshot" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "snapshot", query, &params.Snapshot, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter snapshot: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", query, &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter limit: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", query, &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter cursor: %w", err).Error())
+	}
+
+	handler := func(c fiber.Ctx) error {
+		return siw.Handler.ListTransactions(c, params)
+	}
+
+	for i := len(siw.HandlerMiddlewares) - 1; i >= 0; i-- {
+		m := siw.HandlerMiddlewares[i]
+		next := handler
+		handler = func(c fiber.Ctx) error {
+			return m(c, next)
+		}
+	}
+
+	return handler(c)
+}
+
 // FiberServerOptions provides options for the Fiber server.
 type FiberServerOptions struct {
 	BaseURL            string
@@ -756,6 +1104,12 @@ func RegisterHandlersWithOptions(router fiber.Router, si ServerInterface, option
 	router.Get(options.BaseURL+"/api/snapshots", wrapper.ListSnapshots)
 
 	router.Get(options.BaseURL+"/api/pnl", wrapper.GetPnl)
+
+	router.Get(options.BaseURL+"/api/dashboard", wrapper.GetDashboard)
+
+	router.Get(options.BaseURL+"/api/transactions", wrapper.ListTransactions)
+
+	router.Get(options.BaseURL+"/api/dictionaries", wrapper.GetDictionaries)
 
 	router.Get(options.BaseURL+"/api/admin/users", wrapper.ListUsers)
 
@@ -1231,6 +1585,94 @@ func (response Logout401JSONResponse) VisitLogoutResponse(ctx fiber.Ctx) error {
 	return ctx.JSON(&response)
 }
 
+type GetDashboardRequestObject struct {
+	Params GetDashboardParams
+}
+
+type GetDashboardResponseObject interface {
+	VisitGetDashboardResponse(ctx fiber.Ctx) error
+}
+
+type GetDashboard200JSONResponse Dashboard
+
+func (response GetDashboard200JSONResponse) VisitGetDashboardResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(200)
+
+	return ctx.JSON(&response)
+}
+
+type GetDashboard400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetDashboard400JSONResponse) VisitGetDashboardResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(400)
+
+	return ctx.JSON(&response)
+}
+
+type GetDashboard401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetDashboard401JSONResponse) VisitGetDashboardResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(401)
+
+	return ctx.JSON(&response)
+}
+
+type GetDashboard404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetDashboard404JSONResponse) VisitGetDashboardResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(404)
+
+	return ctx.JSON(&response)
+}
+
+type GetDictionariesRequestObject struct {
+	Params GetDictionariesParams
+}
+
+type GetDictionariesResponseObject interface {
+	VisitGetDictionariesResponse(ctx fiber.Ctx) error
+}
+
+type GetDictionaries200JSONResponse Dictionaries
+
+func (response GetDictionaries200JSONResponse) VisitGetDictionariesResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(200)
+
+	return ctx.JSON(&response)
+}
+
+type GetDictionaries400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetDictionaries400JSONResponse) VisitGetDictionariesResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(400)
+
+	return ctx.JSON(&response)
+}
+
+type GetDictionaries401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetDictionaries401JSONResponse) VisitGetDictionariesResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(401)
+
+	return ctx.JSON(&response)
+}
+
+type GetDictionaries404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetDictionaries404JSONResponse) VisitGetDictionariesResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(404)
+
+	return ctx.JSON(&response)
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -1325,6 +1767,50 @@ func (response ListSnapshots401JSONResponse) VisitListSnapshotsResponse(ctx fibe
 	return ctx.JSON(&response)
 }
 
+type ListTransactionsRequestObject struct {
+	Params ListTransactionsParams
+}
+
+type ListTransactionsResponseObject interface {
+	VisitListTransactionsResponse(ctx fiber.Ctx) error
+}
+
+type ListTransactions200JSONResponse TransactionPage
+
+func (response ListTransactions200JSONResponse) VisitListTransactionsResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(200)
+
+	return ctx.JSON(&response)
+}
+
+type ListTransactions400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListTransactions400JSONResponse) VisitListTransactionsResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(400)
+
+	return ctx.JSON(&response)
+}
+
+type ListTransactions401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListTransactions401JSONResponse) VisitListTransactionsResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(401)
+
+	return ctx.JSON(&response)
+}
+
+type ListTransactions404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListTransactions404JSONResponse) VisitListTransactionsResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(404)
+
+	return ctx.JSON(&response)
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListDivisions Подразделения — для выбора у руководителя отдела
@@ -1357,6 +1843,12 @@ type StrictServerInterface interface {
 	// Logout Выход — гасит текущую сессию
 	// (POST /api/auth/logout)
 	Logout(ctx context.Context, request LogoutRequestObject) (LogoutResponseObject, error)
+	// GetDashboard Выручка и прибыль компании помесячно, этот год и прошлый
+	// (GET /api/dashboard)
+	GetDashboard(ctx context.Context, request GetDashboardRequestObject) (GetDashboardResponseObject, error)
+	// GetDictionaries Статьи с подстатьями и подразделения среза
+	// (GET /api/dictionaries)
+	GetDictionaries(ctx context.Context, request GetDictionariesRequestObject) (GetDictionariesResponseObject, error)
 	// GetMe Текущий пользователь и его граница доступа
 	// (GET /api/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -1366,6 +1858,9 @@ type StrictServerInterface interface {
 	// ListSnapshots Версии среза для селектора
 	// (GET /api/snapshots)
 	ListSnapshots(ctx context.Context, request ListSnapshotsRequestObject) (ListSnapshotsResponseObject, error)
+	// ListTransactions Проводки среза с отборами, постранично
+	// (GET /api/transactions)
+	ListTransactions(ctx context.Context, request ListTransactionsRequestObject) (ListTransactionsResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx fiber.Ctx, args any) (any, error)
@@ -1667,6 +2162,60 @@ func (sh *strictHandler) Logout(ctx fiber.Ctx) error {
 	return nil
 }
 
+// GetDashboard operation middleware
+func (sh *strictHandler) GetDashboard(ctx fiber.Ctx, params GetDashboardParams) error {
+	var request GetDashboardRequestObject
+
+	request.Params = params
+
+	handler := func(ctx fiber.Ctx, request interface{}) (interface{}, error) {
+		return sh.ssi.GetDashboard(ctx.Context(), request.(GetDashboardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDashboard")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetDashboardResponseObject); ok {
+		if err := validResponse.VisitGetDashboardResponse(ctx); err != nil {
+			return err
+		}
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetDictionaries operation middleware
+func (sh *strictHandler) GetDictionaries(ctx fiber.Ctx, params GetDictionariesParams) error {
+	var request GetDictionariesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx fiber.Ctx, request interface{}) (interface{}, error) {
+		return sh.ssi.GetDictionaries(ctx.Context(), request.(GetDictionariesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDictionaries")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetDictionariesResponseObject); ok {
+		if err := validResponse.VisitGetDictionariesResponse(ctx); err != nil {
+			return err
+		}
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(ctx fiber.Ctx) error {
 	var request GetMeRequestObject
@@ -1736,6 +2285,33 @@ func (sh *strictHandler) ListSnapshots(ctx fiber.Ctx) error {
 		return err
 	} else if validResponse, ok := response.(ListSnapshotsResponseObject); ok {
 		if err := validResponse.VisitListSnapshotsResponse(ctx); err != nil {
+			return err
+		}
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// ListTransactions operation middleware
+func (sh *strictHandler) ListTransactions(ctx fiber.Ctx, params ListTransactionsParams) error {
+	var request ListTransactionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx fiber.Ctx, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTransactions(ctx.Context(), request.(ListTransactionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTransactions")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ListTransactionsResponseObject); ok {
+		if err := validResponse.VisitListTransactionsResponse(ctx); err != nil {
 			return err
 		}
 	} else if response != nil {

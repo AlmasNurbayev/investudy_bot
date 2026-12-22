@@ -16,12 +16,15 @@ func TestFor(t *testing.T) {
 		},
 		"опердир — до операционной": {User{Role: COO}, Policy{LastLine: "4"}},
 		"коммерческий — до чистой":  {User{Role: CCO}, Policy{LastLine: "6"}},
-		"учредитель — всё":          {User{Role: Founder}, Policy{}},
-		"финдир — всё":              {User{Role: CFO}, Policy{}},
+		"учредитель — всё":          {User{Role: Founder}, Policy{ShowUnmapped: true, AllData: true}},
+		"финдир — всё":              {User{Role: CFO}, Policy{ShowUnmapped: true, AllData: true}},
 		// Подразделение у не-руководителя ничего не ограничивает: база такого
 		// не пустит, но если пустит — не сужать же финдиру отчёт молча.
 		"подразделение у опердира игнорируется": {User{Role: COO, DivisionID: 7}, Policy{LastLine: "4"}},
 		// Администратор — признак, а не роль: глубину отчёта он не меняет.
+		"админ-опердир не видит исключённые": {
+			User{Role: COO, IsAdmin: true}, Policy{LastLine: "4", ShowUnmapped: true},
+		},
 		"админ-руководитель видит неразмеченные, но не глубже": {
 			User{Role: DivisionHead, DivisionID: 7, IsAdmin: true},
 			Policy{LastLine: "1", DivisionID: 7, ShowUnmapped: true},
