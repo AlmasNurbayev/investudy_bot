@@ -8,15 +8,14 @@ import {
   Group,
   Input,
   Label,
-  ListBox,
-  ListBoxItem,
-  Popover,
   Select,
   SelectValue,
   Text,
   TextField as AriaTextField,
 } from 'react-aria-components'
 import { useController, type Control, type FieldPath, type FieldValues } from 'react-hook-form'
+
+import { OptionList, type Option } from '@/ui/Select'
 
 interface FieldProps<T extends FieldValues> {
   control: Control<T>
@@ -97,7 +96,7 @@ export function TextField<T extends FieldValues>({ control, name, label, hint, r
 
 /** Выбор одного значения; пустая строка в форме — «не выбрано». */
 export function SelectField<T extends FieldValues>({ control, name, label, hint, required, options, placeholder }: FieldProps<T> & {
-  options: { value: string; label: string }[]
+  options: Option[]
   placeholder: string
 }) {
   const { field, fieldState } = useController({ control, name })
@@ -119,15 +118,7 @@ export function SelectField<T extends FieldValues>({ control, name, label, hint,
         <span className="ui-select__chevron" aria-hidden="true" />
       </AriaButton>
       <Help hint={hint} error={fieldState.error?.message} />
-      <Popover className="ui-popover">
-        <ListBox className="ui-listbox">
-          {options.map((o) => (
-            <ListBoxItem key={o.value} id={o.value} className="ui-listbox__item">
-              {o.label}
-            </ListBoxItem>
-          ))}
-        </ListBox>
-      </Popover>
+      <OptionList options={options} />
     </Select>
   )
 }

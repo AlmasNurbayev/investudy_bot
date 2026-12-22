@@ -11,7 +11,7 @@ endif
 # спотыкается на _volume_db — файлы базы (bind-mount из docker-compose.yml)
 # принадлежат root с правами 0700, и gofmt падает с «permission denied»,
 # пока стенд поднят.
-GO_DIRS := ./cmd ./internal ./migrate ./tools
+GO_DIRS := ./api ./cmd ./internal ./migrate ./tools
 
 COMPOSE := docker compose -f docker-compose.yml
 IMAGE   ?= investudy_bot:latest
@@ -43,8 +43,21 @@ dev-bot: ## запустить бота локально (демон, до Ctrl+
 # Secure-cookie браузер по http не вернёт, и вход «не держался» бы.
 DEV_API_ENV := TZ=Asia/Almaty API_COOKIE_SECURE=false
 
+# Код из контракта обновляется сам: цели, которые собирают API или сайт, зависят от
+# этих файлов, и правка api/openapi.yaml перегенерирует их перед сборкой.
+OAS_GO := internal/api/oas/oas.gen.go
+OAS_TS := web/src/api/schema.d.ts
+
+$(OAS_GO): api/openapi.yaml internal/api/oas/oapi-codegen.yaml
+	go generate ./internal/api/oas/
+	@touch $@
+
+$(OAS_TS): api/openapi.yaml | web/node_modules
+	cd web && npm run gen:api
+	@touch $@
+
 .PHONY: dev-api
-dev-api: ## запустить REST API локально (демон, до Ctrl+C)
+dev-api: $(OAS_GO) ## запустить REST API локально (демон, до Ctrl+C)
 	$(DEV_API_ENV) go run ./cmd/api
 
 .PHONY: dev-web
@@ -52,7 +65,7 @@ dev-api: ## запустить REST API локально (демон, до Ctrl+
 # процессу, и API пережил бы остановку, держа порт. Уже запущенный make dev-api не
 # мешает: берётся он, и по Ctrl+C его не трогаем. Не поднялся API — сайт не стартует:
 # ошибка (база, .env) видна сразу, а не как 502 на странице входа.
-dev-web: web/node_modules ## запустить API и сайт на :5175 (до Ctrl+C)
+dev-web: web/node_modules $(OAS_GO) $(OAS_TS) ## запустить API и сайт на :5175 (до Ctrl+C)
 	@health=http://127.0.0.1:$(API_PORT)/healthz; \
 	if curl -fs -o /dev/null $$health; then \
 		echo "API уже запущен на порту $(API_PORT) — используется он"; \
@@ -71,8 +84,7 @@ dev-web: web/node_modules ## запустить API и сайт на :5175 (до
 # Обе стороны контракта одной командой: сервер и типы фронта из одного файла
 # не должны разъезжаться из-за забытого второго шага.
 .PHONY: generate
-generate: web/node_modules ## перегенерировать сервер, TS-типы и спецификацию для сервисов из api/openapi.yaml
-	go run ./tools/externalspec api/openapi.yaml api/external.md api/external.yaml
+generate: web/node_modules ## перегенерировать сервер и TS-типы из api/openapi.yaml
 	go generate ./internal/api/oas/
 	cd web && npm run gen:api
 
@@ -96,7 +108,7 @@ prune: ## почистить историю снепшотов (SCHEME=monthly)
 # --- сборка ----------------------------------------------------------------
 
 .PHONY: build
-build: ## собрать все бинарники в _bin/
+build: $(OAS_GO) ## собрать все бинарники в _bin/
 	go build -o _bin/ ./cmd/...
 
 .PHONY: docker-build

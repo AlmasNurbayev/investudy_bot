@@ -13,11 +13,18 @@ export type UserUpdate = Schemas['UserUpdate']
 export type Token = Schemas['Token']
 export type TokenCreate = Schemas['TokenCreate']
 export type TokenIssued = Schemas['TokenIssued']
+export type Grain = Schemas['Grain']
+export type SnapshotList = Schemas['SnapshotList']
+export type PnlReport = Schemas['PnlReport']
+export type PnlLine = Schemas['PnlLine']
+export type PnlNode = Schemas['PnlNode']
 
 export const api = createClient<paths>({
   // Абсолютный адрес того же origin: Request вне браузера (тесты) не принимает относительный.
   baseUrl: globalThis.location?.origin ?? '',
   credentials: 'same-origin',
+  // Списки в контракте — через запятую (explode: false), а клиент по умолчанию повторяет параметр.
+  querySerializer: { array: { style: 'form', explode: false } },
   // fetch берётся в момент запроса, а не при создании клиента — так его можно подменить в тестах.
   fetch: (req) => globalThis.fetch(req),
 })

@@ -15,6 +15,7 @@ export function AppLayout({ me, children }: { me: Me; children: ReactNode }) {
         <div className="app-brand">Investudy</div>
         <nav className="ui-nav" aria-label="Разделы">
           <NavLink href="/">Главная</NavLink>
+          {me.has_report && <NavLink href="/pnl">ОПиУ</NavLink>}
           {me.is_admin && (
             <section className="ui-nav__group" aria-labelledby="nav-admin">
               <h2 id="nav-admin" className="ui-nav__title">

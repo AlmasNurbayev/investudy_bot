@@ -32,10 +32,11 @@ export function mockApi(routes: Record<string, (req: Request) => Reply | Promise
 }
 
 export function renderApp(ui: ReactNode, path = '/') {
-  const { hook } = memoryLocation({ path })
+  const [pathname = '/', search = ''] = path.split('?')
+  const { hook, searchHook } = memoryLocation({ path: pathname, searchPath: search })
   return render(
     <QueryClientProvider client={createQueryClient()}>
-      <Router hook={hook}>{ui}</Router>
+      <Router hook={hook} searchHook={searchHook}>{ui}</Router>
     </QueryClientProvider>,
   )
 }

@@ -40,7 +40,12 @@ var public = map[string]bool{
 const adminPrefix = "/api/admin/"
 
 // New собирает приложение. requestTimeout — потолок одного запроса (DB_TIMEOUT).
-func New(h *handler.Handler, a *auth.Service, tokens *auth.Tokens, requestTimeout time.Duration) *fiber.App {
+func New(h *handler.Handler, a *auth.Service, tokens *auth.Tokens, requestTimeout time.Duration) (*fiber.App, error) {
+	external, err := apispec.External()
+	if err != nil {
+		return nil, fmt.Errorf("спецификация для сторонних сервисов: %w", err)
+	}
+
 	app := newApp(requestTimeout)
 
 	app.Use(recoverer.New())
@@ -52,11 +57,11 @@ func New(h *handler.Handler, a *auth.Service, tokens *auth.Tokens, requestTimeou
 	// Контракт и Swagger UI из того же файла, по которому сгенерирован сервер.
 	docs(app, "/api/docs", "/api/openapi.yaml", apispec.OpenAPI)
 	// То же для разработчиков сторонних сервисов: только доступное по токену.
-	docs(app, "/api/docs/external", "/api/external.yaml", apispec.External)
+	docs(app, "/api/docs/external", "/api/external.yaml", external)
 
 	oas.RegisterHandlers(app, oas.NewStrictHandler(h, nil))
 
-	return app
+	return app, nil
 }
 
 // newApp — приложение с настройками и контекстом запроса, но без маршрутов:

@@ -79,7 +79,12 @@ func setup(t *testing.T) *env {
 	tokens := auth.NewTokens(store)
 	h := handler.New(authSvc, tokens, usersSvc, report.New(repository.NewReader(pool)), store, false)
 
-	e := &env{t: t, app: api.New(h, authSvc, tokens, 10*time.Second), pool: pool, users: usersSvc}
+	app, err := api.New(h, authSvc, tokens, 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e := &env{t: t, app: app, pool: pool, users: usersSvc}
 
 	if err = pool.QueryRow(ctx, `SELECT id FROM divisions WHERE name = 'отдел продаж'`).Scan(&e.sales); err != nil {
 		t.Fatalf("division: %v", err)
@@ -717,7 +722,7 @@ func TestExternalSpecMatchesTokenAccess(t *testing.T) {
 		return e.bearer(method, strings.ReplaceAll(path, "{id}", "1"), authorization).StatusCode
 	}
 
-	external := operations(apispec.External)
+	external := operations([]byte(read(e.do(http.MethodGet, "/api/external.yaml", "", nil))))
 	if len(external) == 0 {
 		t.Fatal("спецификация для сервисов пуста")
 	}

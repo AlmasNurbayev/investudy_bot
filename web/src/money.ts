@@ -1,0 +1,26 @@
+// Суммы приходят десятичными строками («-1234567.89») и в Number не переводятся: у него не
+// хватает точности на большие суммы с копейками.
+const GROUP = '\u00a0'
+
+/** «1 234 567,89». Пустая строка — сумма не считалась, это не ноль. */
+export function formatMoney(value: string): string {
+  if (value === '') return '—'
+  const [whole = '', frac = ''] = value.replace('-', '').split('.')
+  return `${value.startsWith('-') ? '−' : ''}${group(whole)},${frac.padEnd(2, '0')}`
+}
+
+/** До целых тенге, половина — от нуля: «−1 234 568». */
+export function formatMoneyShort(value: string): string {
+  if (value === '') return '—'
+  const [whole = '0', frac = ''] = value.replace('-', '').split('.')
+  const rounded = BigInt(whole) + (frac >= '5' ? 1n : 0n)
+  return `${value.startsWith('-') && rounded > 0n ? '−' : ''}${group(rounded.toString())}`
+}
+
+export function isZero(value: string): boolean {
+  return /^-?[0.]+$/.test(value)
+}
+
+function group(digits: string): string {
+  return digits.replace(/\B(?=(\d{3})+$)/g, GROUP)
+}

@@ -34,6 +34,11 @@ jobs:
       - name: Lint
         run: golangci-lint run ./...
 
+      # Сервер обязан быть сгенерирован из закоммиченного контракта; TS-типы так же
+      # проверяет npm run check:api.
+      - name: Generated server is up to date
+        run: go generate ./internal/api/oas/ && git diff --exit-code internal/api/oas
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15

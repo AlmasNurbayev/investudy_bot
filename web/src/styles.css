@@ -156,3 +156,148 @@ code {
   gap: var(--inv-space-sm) var(--inv-space-md);
   margin-bottom: var(--inv-space-md);
 }
+
+/* --- ОПиУ --- */
+/* Таблица прокручивается внутри себя: и шапка с периодами, и названия строк остаются на виду. */
+.pnl-wrap {
+  max-height: 80vh;
+}
+
+.pnl-wrap[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.pnl-table {
+  /* При collapse рамки липких ячеек уезжают вместе с прокруткой. */
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.pnl-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: right;
+}
+
+.pnl-table th:first-child {
+  position: sticky;
+  left: 0;
+  text-align: left;
+}
+
+.pnl-table thead th:first-child {
+  z-index: 2;
+}
+
+.pnl-row th {
+  min-width: 220px;
+  background: var(--inv-color-surface);
+  font-weight: 400;
+  white-space: normal;
+}
+
+.pnl-row--total th,
+.pnl-row--total td {
+  background: var(--inv-color-bg);
+  font-weight: 600;
+}
+
+.pnl-row--caption th {
+  padding-top: var(--inv-space-lg);
+  font-weight: 600;
+}
+
+/* Подпись раздела растянута на всю таблицу, поэтому липнет текст, а не ячейка. */
+.pnl-row--caption .pnl-name {
+  position: sticky;
+  left: var(--inv-space-sm);
+}
+
+.pnl-name {
+  display: inline-block;
+}
+
+.pnl-row--1 .pnl-name {
+  padding-left: 24px;
+}
+
+.pnl-row--2 .pnl-name {
+  padding-left: 48px;
+}
+
+.pnl-code {
+  flex: none;
+  min-width: 20px;
+  color: var(--inv-color-text-secondary);
+}
+
+.pnl-toggle,
+.pnl-leaf {
+  display: flex;
+  align-items: baseline;
+  gap: var(--inv-space-sm);
+}
+
+/* Место стрелки: названия с раскрытием и без него начинаются на одной линии. */
+.pnl-leaf {
+  padding-left: calc(7.5px + var(--inv-space-sm));
+}
+
+.pnl-toggle {
+  padding: 0;
+  border: 0;
+  border-radius: var(--inv-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pnl-toggle:hover {
+  color: var(--inv-color-primary);
+}
+
+.pnl-toggle:focus-visible {
+  outline: 2px solid var(--inv-color-primary);
+  outline-offset: 2px;
+}
+
+.pnl-toggle__icon {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.pnl-toggle[aria-expanded='true'] .pnl-toggle__icon {
+  transform: rotate(45deg) translateY(-3px);
+}
+
+/* Цифры одной ширины: разряды соседних строк стоят друг под другом. */
+.pnl-table .pnl-amount {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pnl-amount--zero {
+  color: var(--inv-color-text-secondary);
+}
+
+.pnl-unfinished {
+  padding-right: var(--inv-space-sm);
+  color: var(--inv-color-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+@media (max-width: 800px) {
+  .pnl-row th {
+    min-width: 0;
+    max-width: 44vw;
+  }
+}

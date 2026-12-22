@@ -1,31 +1,24 @@
-package main
+package apispec
 
 import (
-	"bytes"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
 )
 
-// Файл в репозитории собран из текущего контракта: забытый make generate
-// отдал бы разработчикам сервисов устаревшее описание.
-func TestExternalSpecIsFresh(t *testing.T) {
-	read := func(name string) []byte {
-		b, err := os.ReadFile("../../api/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		return b
-	}
-
-	want, err := build(read("openapi.yaml"), read("external.md"))
+// Настоящий контракт собирается, иначе cmd/api не стартует. Адрес сайта в
+// скачанный файл подставляет страница «Токены» — ровно в эти два места
+// (web/src/pages/tokens/spec.ts).
+func TestExternal(t *testing.T) {
+	b, err := External()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(want, read("external.yaml")) {
-		t.Error("api/external.yaml устарел: make generate")
+
+	for _, want := range []string{"\n  - url: /\n", "https://адрес-сайта"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("нет %q", want)
+		}
 	}
 }
 

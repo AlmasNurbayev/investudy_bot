@@ -12,8 +12,7 @@ import _ "embed"
 //go:embed openapi.yaml
 var OpenAPI []byte
 
-// External — api/external.yaml: часть контракта, доступная по токену, для
-// разработчиков сторонних сервисов. Собирает tools/externalspec.
+// externalIntro — введение спецификации для сторонних сервисов (External).
 //
-//go:embed external.yaml
-var External []byte
+//go:embed external.md
+var externalIntro []byte

@@ -575,3 +575,89 @@ html:has(.ui-modal-overlay) * {
   color: var(--inv-color-text-secondary);
   cursor: pointer;
 }
+
+/* --- Панель выбора над таблицей --- */
+.ui-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-sm) var(--inv-space-md);
+  margin-bottom: var(--inv-space-md);
+}
+
+.ui-select {
+  display: flex;
+  align-items: center;
+  gap: var(--inv-space-sm);
+}
+
+.ui-select__label {
+  color: var(--inv-color-text-secondary);
+}
+
+.ui-select .ui-select__button {
+  min-width: 72px;
+}
+
+/* Выбор прямо в тексте или в шапке таблицы: рамка появляется при наведении. */
+.ui-select--plain {
+  display: inline-flex;
+}
+
+.ui-select--plain .ui-select__button {
+  gap: var(--inv-space-xs);
+  min-width: 0;
+  padding: 0 var(--inv-space-xs);
+  min-height: 28px;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 500;
+}
+
+.ui-select--plain .ui-select__button[data-hovered],
+.ui-select--plain .ui-select__button[aria-expanded='true'] {
+  border-color: var(--inv-color-border);
+  background: var(--inv-color-surface);
+}
+
+.ui-listbox__header {
+  padding: var(--inv-space-sm) var(--inv-space-sm) var(--inv-space-xs);
+  color: var(--inv-color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ui-listbox__item[data-disabled] {
+  color: var(--inv-color-text-secondary);
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ui-segmented {
+  display: inline-flex;
+  border: 1px solid var(--inv-color-border);
+  border-radius: var(--inv-radius);
+}
+
+.ui-segmented__item {
+  min-height: calc(var(--inv-control-height) - 2px);
+  padding: 0 var(--inv-space-md);
+  border: 0;
+  border-radius: calc(var(--inv-radius) - 1px);
+  background: transparent;
+  color: var(--inv-color-text);
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+}
+
+.ui-segmented__item[data-selected] {
+  background: color-mix(in srgb, var(--inv-color-primary) 12%, transparent);
+  color: var(--inv-color-primary);
+  font-weight: 500;
+}
+
+.ui-segmented__item[data-focus-visible] {
+  outline: 2px solid var(--inv-color-primary);
+  outline-offset: 2px;
+}

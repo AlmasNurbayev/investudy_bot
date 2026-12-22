@@ -1,63 +1,33 @@
-// externalspec собирает api/external.yaml — спецификацию для разработчиков
-// сторонних сервисов: только ручки, доступные по токену, и нужные им схемы.
-//
-// Запускается из make generate. Второго описания руками нет намеренно: оно
-// разошлось бы с api/openapi.yaml молча. Свежесть файла проверяет тест рядом.
-//
-//	go run ./tools/externalspec <openapi.yaml> <введение.md> <external.yaml>
-package main
+package apispec
 
 import (
 	"bytes"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
 
 const (
-	header  = "# Собрано из api/openapi.yaml и api/external.md (make generate), руками не править.\n"
 	title   = "Investudy API для внешних сервисов"
 	refRoot = "#/components/"
 	bearer  = "bearerAuth"
 )
 
-func main() {
-	if len(os.Args) != 4 {
-		fmt.Fprintln(os.Stderr, "нужно: externalspec <openapi.yaml> <введение.md> <external.yaml>")
-		os.Exit(2)
-	}
-
-	if err := run(os.Args[1], os.Args[2], os.Args[3]); err != nil {
-		fmt.Fprintln(os.Stderr, "externalspec:", err)
-		os.Exit(1)
-	}
-}
-
-func run(specPath, introPath, outPath string) error {
-	spec, err := os.ReadFile(specPath)
-	if err != nil {
-		return err
-	}
-
-	intro, err := os.ReadFile(introPath)
-	if err != nil {
-		return err
-	}
-
-	out, err := build(spec, intro)
-	if err != nil {
-		return err
-	}
-
-	return os.WriteFile(outPath, out, 0o644)
+// External — спецификация для разработчиков сторонних сервисов: введение
+// external.md, ручки, доступные по токену, и нужные им схемы.
+//
+// Собирается из вшитого контракта при старте cmd/api. Файла в репозитории нет
+// намеренно: его пришлось бы пересобирать после каждой правки контракта, а
+// забытая пересборка молча отдавала бы устаревшее описание.
+func External() ([]byte, error) {
+	return build(OpenAPI, externalIntro)
 }
 
 // build оставляет от контракта то, что доступно по токену. Работа идёт над
 // деревом YAML, а не над структурами: порядок ключей и тексты остаются как в
-// исходнике, и diff собранного файла читается.
+// исходнике.
 func build(spec, intro []byte) ([]byte, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(spec, &doc); err != nil {
@@ -100,7 +70,6 @@ func build(spec, intro []byte) ([]byte, error) {
 	insertAfter(root, "info", "servers", servers)
 
 	var out bytes.Buffer
-	out.WriteString(header)
 
 	enc := yaml.NewEncoder(&out)
 	enc.SetIndent(2)
