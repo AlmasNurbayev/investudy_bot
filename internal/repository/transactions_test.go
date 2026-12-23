@@ -54,7 +54,7 @@ func TestTransactionsFields(t *testing.T) {
 	}
 
 	from, to := march(t)
-	scope := model.TransactionScope{ItemIDs: []int32{items[0].ID}}
+	scope := model.TransactionScope{ItemIDs: []int32{items[0].ID}, Divisions: model.Divisions{All: true}}
 	filter := model.TransactionFilter{From: from, To: to}
 
 	rows, err := reader.Transactions(ctx, id, scope, filter, nil, 10)
@@ -85,11 +85,11 @@ func TestTransactionsFields(t *testing.T) {
 	}
 
 	// Пустая граница — ничего, а не всё.
-	if rows, err = reader.Transactions(ctx, id, model.TransactionScope{}, filter, nil, 10); err != nil || len(rows) != 0 {
+	if rows, err = reader.Transactions(ctx, id, model.TransactionScope{Divisions: model.Divisions{All: true}}, filter, nil, 10); err != nil || len(rows) != 0 {
 		t.Errorf("без видимых статей строк %d: %v", len(rows), err)
 	}
 
-	rows, err = reader.Transactions(ctx, id, model.TransactionScope{NoItem: true}, filter, nil, 10)
+	rows, err = reader.Transactions(ctx, id, model.TransactionScope{NoItem: true, Divisions: model.Divisions{All: true}}, filter, nil, 10)
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("без статьи строк %d, ждали 1: %v", len(rows), err)
 	}
@@ -103,10 +103,11 @@ func TestTransactionsFields(t *testing.T) {
 		rows  int
 	}{
 		"видна статья":        {scope, 1},
-		"видна и без статьи":  {model.TransactionScope{ItemIDs: scope.ItemIDs, NoItem: true}, 2},
-		"чужое подразделение": {model.TransactionScope{ItemIDs: scope.ItemIDs, DivisionID: r.Division.ID + 1}, 0},
-		"своё подразделение":  {model.TransactionScope{ItemIDs: scope.ItemIDs, DivisionID: r.Division.ID}, 1},
-		"ни одной статьи":     {model.TransactionScope{}, 0},
+		"видна и без статьи":  {model.TransactionScope{ItemIDs: scope.ItemIDs, NoItem: true, Divisions: model.Divisions{All: true}}, 2},
+		"чужое подразделение": {model.TransactionScope{ItemIDs: scope.ItemIDs, Divisions: model.Divisions{IDs: []int32{r.Division.ID + 1}}}, 0},
+		"своё подразделение":  {model.TransactionScope{ItemIDs: scope.ItemIDs, Divisions: model.Divisions{IDs: []int32{r.Division.ID, r.Division.ID + 1}}}, 1},
+		"граница забыта":      {model.TransactionScope{ItemIDs: scope.ItemIDs}, 0},
+		"ни одной статьи":     {model.TransactionScope{Divisions: model.Divisions{All: true}}, 0},
 	} {
 		rep, err := reader.ClosedReport(ctx, id, c.scope, from, to, nil)
 		if err != nil || len(rep) != c.rows {
@@ -154,7 +155,7 @@ func TestTransactionsGaps(t *testing.T) {
 	}
 
 	from, to := march(t)
-	scope := model.TransactionScope{NoItem: true}
+	scope := model.TransactionScope{NoItem: true, Divisions: model.Divisions{All: true}}
 	filter := model.TransactionFilter{From: from, To: to, Gaps: true}
 
 	var got []string
@@ -181,8 +182,8 @@ func TestTransactionsGaps(t *testing.T) {
 	}
 
 	// Отбор не расширяет границу: у руководителя — только его подразделение.
-	head := model.TransactionScope{NoItem: true}
-	if err = conn.QueryRow(ctx, `SELECT id FROM divisions WHERE name = 'ВИ'`).Scan(&head.DivisionID); err != nil {
+	head := model.TransactionScope{NoItem: true, Divisions: model.Divisions{IDs: make([]int32, 1)}}
+	if err = conn.QueryRow(ctx, `SELECT id FROM divisions WHERE name = 'ВИ'`).Scan(&head.Divisions.IDs[0]); err != nil {
 		t.Fatal(err)
 	}
 	if total, err = reader.TransactionsTotal(ctx, id, head, filter); err != nil || total.Count != 2 {

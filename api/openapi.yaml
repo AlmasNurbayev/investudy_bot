@@ -474,7 +474,7 @@ paths:
       summary: Изменить пользователя целиком (только администратор)
       description: |
         PUT, а не PATCH: форма всегда шлёт все поля, и «не прислали» не путается
-        с «очистили» (division_id при смене роли). Блокировка гасит все сессии
+        с «очистили» (division_ids при смене роли). Блокировка гасит все сессии
         пользователя и отзывает его токены; роль и подразделение читаются на
         каждом запросе, и их смена действует сразу без этого.
       parameters:
@@ -1298,10 +1298,13 @@ components:
           nullable: true
         role:
           $ref: '#/components/schemas/Role'
-        division:
-          allOf:
-            - $ref: '#/components/schemas/Ref'
-          nullable: true
+        divisions:
+          description: |
+            Доступные подразделения — у руководителя отдела, одно или несколько. Нет поля —
+            граница по подразделениям не действует.
+          type: array
+          items:
+            $ref: '#/components/schemas/Ref'
         is_admin:
           type: boolean
         has_report:
@@ -1529,7 +1532,7 @@ components:
 
     User:
       type: object
-      required: [id, role, is_admin, created_at, updated_at]
+      required: [id, role, divisions, is_admin, created_at, updated_at]
       properties:
         id:
           type: integer
@@ -1546,10 +1549,11 @@ components:
           nullable: true
         role:
           $ref: '#/components/schemas/Role'
-        division:
-          allOf:
-            - $ref: '#/components/schemas/Ref'
-          nullable: true
+        divisions:
+          description: Подразделения руководителя отдела; у остальных ролей пусто.
+          type: array
+          items:
+            $ref: '#/components/schemas/Ref'
         is_admin:
           type: boolean
         has_password:
@@ -1588,10 +1592,12 @@ components:
           nullable: true
         role:
           $ref: '#/components/schemas/Role'
-        division_id:
-          type: integer
-          format: int32
-          nullable: true
+        division_ids:
+          description: Подразделения руководителя отдела, хотя бы одно; остальным ролям не задаются.
+          type: array
+          items:
+            type: integer
+            format: int32
         is_admin:
           type: boolean
         blocked:

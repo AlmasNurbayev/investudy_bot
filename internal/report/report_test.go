@@ -41,12 +41,12 @@ type readerStub struct {
 	pnlMissing bool
 	periodCfg  model.PeriodSettings
 
-	gotSnapshot int64
-	gotCols     []period.Range
-	gotDivision int32
-	gotFrom     time.Time
-	gotTo       time.Time
-	gotExcluded []string
+	gotSnapshot  int64
+	gotCols      []period.Range
+	gotDivisions model.Divisions
+	gotFrom      time.Time
+	gotTo        time.Time
+	gotExcluded  []string
 }
 
 func (r *readerStub) ListSnapshots(context.Context, int) ([]model.Snapshot, error) {
@@ -93,9 +93,13 @@ func (r *readerStub) PnlStructure(context.Context) (pnl.Structure, error) {
 }
 
 func (r *readerStub) PnlFacts(
-	_ context.Context, snapshotID int64, cols []period.Range, divisionID int32,
+	_ context.Context, snapshotID int64, cols []period.Range, divisions model.Divisions,
 ) ([]pnl.Fact, error) {
-	r.gotSnapshot, r.gotCols, r.gotDivision = snapshotID, cols, divisionID
+	r.gotSnapshot, r.gotCols, r.gotDivisions = snapshotID, cols, divisions
+
+	if !divisions.All && len(divisions.IDs) == 0 {
+		return nil, nil
+	}
 
 	return r.facts, nil
 }
@@ -257,13 +261,13 @@ func TestPnLAppliesPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := New(reader).PnL(context.Background(), access.Policy{LastLine: "1", DivisionID: 7}, 0, cols, 0)
+	got, err := New(reader).PnL(context.Background(), access.Policy{LastLine: "1", Divisions: model.Divisions{IDs: []int32{7}}}, 0, cols, 0)
 	if err != nil {
 		t.Fatalf("PnL: %v", err)
 	}
 
-	if reader.gotSnapshot != 142 || reader.gotDivision != 7 {
-		t.Errorf("запрос: срез %d, подразделение %d", reader.gotSnapshot, reader.gotDivision)
+	if reader.gotSnapshot != 142 || !only(reader.gotDivisions, 7) {
+		t.Errorf("запрос: срез %d, подразделения %+v", reader.gotSnapshot, reader.gotDivisions)
 	}
 	if len(reader.gotCols) != 1 || reader.gotCols[0].From.Format(time.DateOnly) != "2026-08-01" {
 		t.Errorf("колонки: %+v", reader.gotCols)
@@ -281,7 +285,7 @@ func TestPnLExplicitSnapshot(t *testing.T) {
 	svc := New(reader)
 	cols := period.DefaultColumns(now(), period.DefaultMonths)
 
-	got, err := svc.PnL(context.Background(), access.Policy{}, 141, cols, 0)
+	got, err := svc.PnL(context.Background(), access.Policy{Divisions: model.Divisions{All: true}}, 141, cols, 0)
 	if err != nil {
 		t.Fatalf("PnL: %v", err)
 	}
@@ -290,7 +294,7 @@ func TestPnLExplicitSnapshot(t *testing.T) {
 	}
 
 	for _, id := range []int64{142, 999} {
-		if _, err = svc.PnL(context.Background(), access.Policy{}, id, cols, 0); !errors.Is(err, ErrSnapshotNotFound) {
+		if _, err = svc.PnL(context.Background(), access.Policy{Divisions: model.Divisions{All: true}}, id, cols, 0); !errors.Is(err, ErrSnapshotNotFound) {
 			t.Errorf("срез %d: %v, ждали ErrSnapshotNotFound", id, err)
 		}
 	}
@@ -331,7 +335,7 @@ func TestTransactionsCursorKeepsSnapshotAndPeriod(t *testing.T) {
 	}
 	svc, ctx := New(reader), context.Background()
 
-	first, err := svc.Transactions(ctx, access.Policy{ShowUnmapped: true}, TransactionQuery{Limit: 1}, now())
+	first, err := svc.Transactions(ctx, access.Policy{Divisions: model.Divisions{All: true}, ShowUnmapped: true}, TransactionQuery{Limit: 1}, now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +348,7 @@ func TestTransactionsCursorKeepsSnapshotAndPeriod(t *testing.T) {
 
 	reader.snapshots = append([]model.Snapshot{snap(2, 10)}, reader.snapshots...)
 
-	next, err := svc.Transactions(ctx, access.Policy{LastLine: "1", DivisionID: 7},
+	next, err := svc.Transactions(ctx, access.Policy{LastLine: "1", Divisions: model.Divisions{IDs: []int32{7}}},
 		TransactionQuery{Limit: 5, Cursor: first.NextCursor}, now().AddDate(0, 1, 0))
 	if err != nil {
 		t.Fatal(err)
@@ -355,7 +359,7 @@ func TestTransactionsCursorKeepsSnapshotAndPeriod(t *testing.T) {
 	if !next.Stale || next.NextCursor != "" {
 		t.Errorf("вторая страница: %+v", next)
 	}
-	if reader.gotScope.NoItem || reader.gotScope.DivisionID != 7 || len(reader.gotScope.ItemIDs) != 1 {
+	if reader.gotScope.NoItem || !only(reader.gotScope.Divisions, 7) || len(reader.gotScope.ItemIDs) != 1 {
 		t.Errorf("граница руководителя: %+v", reader.gotScope)
 	}
 }
@@ -365,18 +369,18 @@ func TestClosedAppliesPolicy(t *testing.T) {
 	reader := &readerStub{snapshots: []model.Snapshot{snap(1, 10)}}
 	svc, ctx := New(reader), context.Background()
 
-	rep, err := svc.Closed(ctx, access.Policy{LastLine: "1", DivisionID: 7}, period.PreviousMonth, now())
+	rep, err := svc.Closed(ctx, access.Policy{LastLine: "1", Divisions: model.Divisions{IDs: []int32{7}}}, period.PreviousMonth, now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g := reader.gotScope; g.DivisionID != 7 || g.NoItem || len(g.ItemIDs) != 1 || g.ItemIDs[0] != 10 || !rep.Limited {
+	if g := reader.gotScope; !only(g.Divisions, 7) || g.NoItem || len(g.ItemIDs) != 1 || g.ItemIDs[0] != 10 || !rep.Limited {
 		t.Errorf("руководитель: граница %+v, limited=%v", g, rep.Limited)
 	}
 
 	if rep, err = svc.Closed(ctx, access.Full(), period.PreviousMonth, now()); err != nil {
 		t.Fatal(err)
 	}
-	if g := reader.gotScope; g.DivisionID != 0 || !g.NoItem || len(g.ItemIDs) != 2 || rep.Limited {
+	if g := reader.gotScope; !g.Divisions.All || !g.NoItem || len(g.ItemIDs) != 2 || rep.Limited {
 		t.Errorf("полный доступ: граница %+v, limited=%v", g, rep.Limited)
 	}
 }
@@ -415,7 +419,7 @@ func TestDashboard(t *testing.T) {
 	}
 
 	day := func(y int, m time.Month) time.Time { return time.Date(y, m, 1, 0, 0, 0, 0, time.UTC) }
-	if len(reader.gotCols) != 27 || reader.gotDivision != 0 ||
+	if len(reader.gotCols) != 27 || !reader.gotDivisions.All ||
 		!reader.gotCols[0].From.Equal(day(2024, 1)) || !reader.gotCols[11].To.Equal(day(2025, 1)) ||
 		!reader.gotCols[12].From.Equal(day(2025, 1)) || !reader.gotCols[26].To.Equal(day(2026, 4)) {
 		t.Errorf("колонки: %+v", reader.gotCols)
@@ -602,7 +606,7 @@ func TestExportWalksPages(t *testing.T) {
 		reader.txs = append(reader.txs, model.Transaction{ID: int64(i + 1), Key: model.TransactionKey{Period: month, ID: int64(i + 1)}})
 	}
 
-	first, rows, err := New(reader).Export(context.Background(), access.Policy{ShowUnmapped: true}, TransactionQuery{}, now())
+	first, rows, err := New(reader).Export(context.Background(), access.Policy{Divisions: model.Divisions{All: true}, ShowUnmapped: true}, TransactionQuery{}, now())
 	if err != nil || first.Total == nil {
 		t.Fatalf("%+v %v", first, err)
 	}
@@ -618,7 +622,7 @@ func TestExportWalksPages(t *testing.T) {
 	}
 
 	reader.failAfter = reader.calls + 1
-	_, rows, err = New(reader).Export(context.Background(), access.Policy{ShowUnmapped: true}, TransactionQuery{}, now())
+	_, rows, err = New(reader).Export(context.Background(), access.Policy{Divisions: model.Divisions{All: true}, ShowUnmapped: true}, TransactionQuery{}, now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -681,12 +685,12 @@ func TestPnLByDivision(t *testing.T) {
 
 	cols := period.DefaultColumns(now(), 2)
 
-	got, err := New(reader).PnL(context.Background(), access.Policy{}, 0, cols, 5)
+	got, err := New(reader).PnL(context.Background(), access.Policy{Divisions: model.Divisions{All: true}}, 0, cols, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reader.gotDivision != 5 {
-		t.Errorf("запрос по подразделению %d", reader.gotDivision)
+	if !only(reader.gotDivisions, 5) {
+		t.Errorf("запрос по подразделениям %+v", reader.gotDivisions)
 	}
 	if c := got.Report.Lines[0].Children; len(c) != 1 || c[0].Dim != pnl.BySubItem || c[0].Name != "курсы" {
 		t.Errorf("раскрытие выручки: %+v", c)
@@ -716,12 +720,17 @@ func TestPnLByDivision(t *testing.T) {
 		t.Errorf("остальные: %d на %s", e.OthersCount, text(e.Others))
 	}
 
-	other, err := New(reader).PnL(context.Background(), access.Policy{DivisionID: 7}, 0, cols, 5)
+	other, err := New(reader).PnL(context.Background(), access.Policy{Divisions: model.Divisions{IDs: []int32{7}}}, 0, cols, 5)
 	if err != nil || text(other.Report.Lines[0].Values) != "0.00 0.00" || other.Expenses.OthersCount+len(other.Expenses.Largest) != 0 {
 		t.Errorf("чужое подразделение: %+v %v", other, err)
 	}
 
-	if all, err := New(reader).PnL(context.Background(), access.Policy{}, 0, cols, 0); err != nil || all.Expenses != nil {
+	if all, err := New(reader).PnL(context.Background(), access.Policy{Divisions: model.Divisions{All: true}}, 0, cols, 0); err != nil || all.Expenses != nil {
 		t.Errorf("расходы без подразделения: %+v %v", all.Expenses, err)
 	}
+}
+
+// only — граница ровно из одного подразделения id.
+func only(d model.Divisions, id int32) bool {
+	return !d.All && slices.Equal(d.IDs, []int32{id})
 }

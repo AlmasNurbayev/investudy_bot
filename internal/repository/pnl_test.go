@@ -95,7 +95,7 @@ func TestPnlMatchesDirectSQL(t *testing.T) {
 
 	cols := spring()
 
-	facts, err := reader.PnlFacts(ctx, id, cols, 0)
+	facts, err := reader.PnlFacts(ctx, id, cols, model.Divisions{All: true})
 	if err != nil {
 		t.Fatalf("facts: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestPnlSeededItemLandsInSection(t *testing.T) {
 		t.Fatalf("structure: %v", err)
 	}
 
-	facts, err := reader.PnlFacts(ctx, id, spring(), 0)
+	facts, err := reader.PnlFacts(ctx, id, spring(), model.Divisions{All: true})
 	if err != nil {
 		t.Fatalf("facts: %v", err)
 	}
@@ -172,7 +172,7 @@ func TestPnlFactsDivisionFilter(t *testing.T) {
 		t.Fatalf("division: %v", err)
 	}
 
-	facts, err := reader.PnlFacts(ctx, id, spring(), sales)
+	facts, err := reader.PnlFacts(ctx, id, spring(), model.Divisions{IDs: []int32{sales}})
 	if err != nil {
 		t.Fatalf("facts: %v", err)
 	}

@@ -58,7 +58,7 @@ Telegram-id узнаётся из логов бота: отказ пишется
 
 Таблица `users` общая с сайтом (миграция `000003`), поэтому у записи обязательна
 роль — она задаёт, что человек видит на сайте и в боте ([access.md](access.md)): `division_head`
-(руководитель отдела, нужен `division_id`), `coo`, `cco`, `founder`, `cfo`.
+(руководитель отдела, нужны подразделения в `user_divisions`), `coo`, `cco`, `founder`, `cfo`.
 Отзыв — блокировкой, а не удалением: кто и когда имел доступ, остаётся видно,
 и блокировка закрывает и бота, и сайт.
 
@@ -69,17 +69,22 @@ VALUES (123456789, 'almas', 'cfo')
 ON CONFLICT (telegram_id) DO UPDATE
 SET username = EXCLUDED.username, role = EXCLUDED.role, blocked_at = NULL, updated_at = now();
 
--- руководителю отдела — ещё и подразделение
-INSERT INTO users (telegram_id, username, role, division_id)
-VALUES (123456789, 'almas', 'division_head', (SELECT id FROM divisions WHERE name = 'отдел продаж'));
+-- руководителю отдела (роль division_head) — ещё и подразделения, одно или несколько
+INSERT INTO user_divisions (user_id, division_id)
+SELECT u.id, d.id FROM users u, divisions d
+WHERE u.telegram_id = 123456789 AND d.name IN ('отдел продаж', 'ВИ')
+ON CONFLICT DO NOTHING;
 
 -- отозвать (сессии сайта гасятся вместе с доступом)
 UPDATE users SET blocked_at = now(), updated_at = now() WHERE telegram_id = 123456789;
 DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE telegram_id = 123456789);
 
 -- кто имеет доступ
-SELECT id, telegram_id, login, username, role, division_id, is_admin, blocked_at, created_at
-FROM users ORDER BY created_at;
+SELECT u.id, u.telegram_id, u.login, u.username, u.role, u.is_admin, u.blocked_at, u.created_at,
+       (SELECT string_agg(d.name, ', ' ORDER BY d.name)
+        FROM user_divisions ud JOIN divisions d ON d.id = ud.division_id
+        WHERE ud.user_id = u.id) AS divisions
+FROM users u ORDER BY u.created_at;
 ```
 
 ## Структура ОПиУ

@@ -15,7 +15,7 @@ import {
 } from 'react-aria-components'
 import { useController, type Control, type FieldPath, type FieldValues } from 'react-hook-form'
 
-import { OptionList, type Option } from '@/ui/Select'
+import { OptionList, SearchList, type Option } from '@/ui/Select'
 
 interface FieldProps<T extends FieldValues> {
   control: Control<T>
@@ -122,6 +122,37 @@ export function SelectField<T extends FieldValues>({ control, name, label, hint,
       </AriaButton>
       <Help hint={hint} error={fieldState.error?.message} />
       <OptionList options={options} />
+    </Select>
+  )
+}
+
+/** Выбор нескольких значений; в форме — массив. */
+export function MultiSelectField<T extends FieldValues>({ control, name, label, hint, required, options, placeholder }: FieldProps<T> & {
+  options: Option[]
+  placeholder: string
+}) {
+  const { field, fieldState } = useController({ control, name })
+  const value: string[] = field.value
+  const chosen = options.filter((o) => value.includes(o.value)).map((o) => o.label)
+  return (
+    <Select
+      className="ui-field"
+      name={field.name}
+      selectionMode="multiple"
+      value={value}
+      onChange={(keys) => field.onChange(keys.map(String))}
+      onBlur={field.onBlur}
+      isInvalid={!!fieldState.error}
+      isRequired={required}
+      validationBehavior="aria"
+    >
+      <Caption label={label} required={required} />
+      <AriaButton ref={field.ref} className="ui-select__button">
+        <SelectValue className="ui-select__value ui-select__value--wrap">{chosen.join(', ') || placeholder}</SelectValue>
+        <span className="ui-select__chevron" aria-hidden="true" />
+      </AriaButton>
+      <Help hint={hint} error={fieldState.error?.message} />
+      <SearchList label={label} options={options} />
     </Select>
   )
 }

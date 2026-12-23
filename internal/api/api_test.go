@@ -158,7 +158,7 @@ func (e *env) user(login string, role access.Role, division int64, admin bool) m
 
 	in := model.UserInput{Login: null.StringFrom(login), Role: string(role), IsAdmin: admin}
 	if division != 0 {
-		in.DivisionID = null.IntFrom(division)
+		in.DivisionIDs = []int32{int32(division)}
 	}
 
 	u, err := e.users.Create(context.Background(), in, password)
@@ -513,7 +513,7 @@ func TestLoginResponse(t *testing.T) {
 
 	if _, err := e.users.Create(context.Background(), model.UserInput{
 		Login: null.StringFrom("head"), Username: null.StringFrom("Иван Петров"),
-		Role: string(access.DivisionHead), DivisionID: null.IntFrom(e.sales),
+		Role: string(access.DivisionHead), DivisionIDs: []int32{int32(e.sales)},
 	}, password); err != nil {
 		t.Fatal(err)
 	}
@@ -524,8 +524,8 @@ func TestLoginResponse(t *testing.T) {
 	if me.Id == 0 || me.Role != oas.DivisionHead || me.Username == nil || *me.Username != "Иван Петров" {
 		t.Errorf("вход руководителя: %+v", me)
 	}
-	if me.Division == nil || me.Division.Name != "отдел продаж" || int64(me.Division.Id) != e.sales {
-		t.Errorf("подразделение в ответе входа: %+v", me.Division)
+	if me.Divisions == nil || len(*me.Divisions) != 1 || (*me.Divisions)[0] != (oas.Ref{Id: int32(e.sales), Name: "отдел продаж"}) {
+		t.Errorf("подразделение в ответе входа: %+v", me.Divisions)
 	}
 	if me.IsAdmin || !me.HasReport || me.SeesUnmapped || me.LastLine == nil || *me.LastLine != "1" {
 		t.Errorf("права в ответе входа: %+v", me)
@@ -537,7 +537,7 @@ func TestLoginResponse(t *testing.T) {
 	}
 
 	_, cfo := e.loginAs("cfo")
-	if cfo.Division != nil || !cfo.IsAdmin || cfo.LastLine != nil {
+	if cfo.Divisions != nil || !cfo.IsAdmin || cfo.LastLine != nil {
 		t.Errorf("вход финдира: %+v", cfo)
 	}
 }
@@ -869,8 +869,7 @@ func TestServiceTokens(t *testing.T) {
 	// Блокировка отзывает токены: разблокировка их не воскрешает.
 	headTok = issue(head.ID)
 	login := head.Login.String
-	division := int32(e.sales)
-	update := oas.UserUpdate{Login: &login, Role: oas.DivisionHead, DivisionId: &division, Blocked: true}
+	update := oas.UserUpdate{Login: &login, Role: oas.DivisionHead, DivisionIds: &[]int32{int32(e.sales)}, Blocked: true}
 	if resp := e.do(http.MethodPut, "/api/admin/users/"+itoa(head.ID), cookie, update); resp.StatusCode != http.StatusOK {
 		t.Fatalf("block: %d %s", resp.StatusCode, read(resp))
 	}
@@ -1593,5 +1592,97 @@ func TestDictionariesByLine(t *testing.T) {
 		if code := e.do(http.MethodGet, "/api/dictionaries?line="+line, e.login(login), nil).StatusCode; code != http.StatusBadRequest {
 			t.Errorf("%s, строка %s: %d, ждали 400", login, line, code)
 		}
+	}
+}
+
+// Руководитель двух подразделений: вместе — сумма, по отдельности — каждое, третьего
+// нет нигде. Снятое подразделение закрывается сразу, без нового входа.
+func TestHeadOfSeveralDivisions(t *testing.T) {
+	e := setup(t)
+	e.user("cfo", access.CFO, 0, true)
+	admin := e.login("cfo")
+
+	ids := map[string]int32{}
+	for _, d := range decode[[]oas.Ref](t, e.do(http.MethodGet, "/api/admin/divisions", admin, nil)) {
+		ids[d.Name] = d.Id
+	}
+
+	login, pass := "head", password
+	in := oas.UserCreate{Login: &login, Password: &pass, Role: oas.DivisionHead, DivisionIds: &[]int32{}}
+	if code := e.do(http.MethodPost, "/api/admin/users", admin, in).StatusCode; code != http.StatusBadRequest {
+		t.Errorf("руководитель без подразделений: %d, ждали 400", code)
+	}
+
+	// Повтор в списке — не ошибка.
+	in.DivisionIds = &[]int32{ids["отдел продаж"], ids["ВИ"], ids["ВИ"]}
+	resp := e.do(http.MethodPost, "/api/admin/users", admin, in)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("создание: %d %s", resp.StatusCode, read(resp))
+	}
+	head := decode[oas.User](t, resp)
+
+	names := func(refs []oas.Ref) string {
+		out := []string{}
+		for _, r := range refs {
+			out = append(out, r.Name)
+		}
+		slices.Sort(out)
+
+		return strings.Join(out, ", ")
+	}
+	const both = "ВИ, отдел продаж"
+
+	cookie, me := e.loginAs("head")
+	if me.Divisions == nil || names(*me.Divisions) != both || names(head.Divisions) != both {
+		t.Errorf("подразделения: я %+v, список %+v", me.Divisions, head.Divisions)
+	}
+	if got := decode[oas.Me](t, e.do(http.MethodGet, "/api/me", admin, nil)); got.Divisions != nil {
+		t.Errorf("у финдира граница по подразделениям: %+v", got.Divisions)
+	}
+
+	gross := func(query string) string {
+		t.Helper()
+
+		r := decode[oas.PnlReport](t, e.do(http.MethodGet, "/api/pnl?cols=2026-03"+query, cookie, nil))
+
+		return r.Lines[len(r.Lines)-1].Values[0]
+	}
+	one := func(name string) string { return "&division=" + itoa(int64(ids[name])) }
+
+	// 1000 − 300 и 700 − 200.
+	for query, want := range map[string]string{
+		"": "1200.00", one("отдел продаж"): "700.00", one("ВИ"): "500.00", one("руководство"): "0.00",
+	} {
+		if got := gross(query); got != want {
+			t.Errorf("валовая %q: %s, ждали %s", query, got, want)
+		}
+	}
+
+	if d := decode[oas.Dictionaries](t, e.do(http.MethodGet, "/api/dictionaries", cookie, nil)); names(d.Divisions) != both {
+		t.Errorf("справочник: %+v", d.Divisions)
+	}
+	if page := e.transactions(cookie, march); page.Total.Count != 4 {
+		t.Errorf("проводок %d, ждали 4", page.Total.Count)
+	}
+	if page := e.transactions(cookie, march+one("руководство")); page.Total.Count != 0 {
+		t.Errorf("чужих проводок %d", page.Total.Count)
+	}
+
+	update := func(role oas.Role, divisions ...int32) oas.User {
+		t.Helper()
+
+		resp := e.do(http.MethodPut, "/api/admin/users/"+itoa(head.Id), admin, oas.UserUpdate{Login: &login, Role: role, DivisionIds: &divisions})
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("правка: %d %s", resp.StatusCode, read(resp))
+		}
+
+		return decode[oas.User](t, resp)
+	}
+
+	if u := update(oas.DivisionHead, ids["ВИ"]); names(u.Divisions) != "ВИ" || gross("") != "500.00" {
+		t.Errorf("после снятия подразделения: %+v, валовая %s", u.Divisions, gross(""))
+	}
+	if u := update(oas.Coo); len(u.Divisions) != 0 {
+		t.Errorf("опердир с подразделениями: %+v", u.Divisions)
 	}
 }

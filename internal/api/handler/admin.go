@@ -33,7 +33,7 @@ func (h *Handler) ListUsers(ctx context.Context, _ oas.ListUsersRequestObject) (
 func (h *Handler) CreateUser(ctx context.Context, req oas.CreateUserRequestObject) (oas.CreateUserResponseObject, error) {
 	in := userInput(oas.UserUpdate{
 		Login: req.Body.Login, TelegramId: req.Body.TelegramId, Username: req.Body.Username,
-		Role: req.Body.Role, DivisionId: req.Body.DivisionId, IsAdmin: req.Body.IsAdmin, Blocked: req.Body.Blocked,
+		Role: req.Body.Role, DivisionIds: req.Body.DivisionIds, IsAdmin: req.Body.IsAdmin, Blocked: req.Body.Blocked,
 	})
 
 	var password string
@@ -115,22 +115,14 @@ func conflictMsg() oas.ConflictJSONResponse {
 
 func userInput(b oas.UserUpdate) model.UserInput {
 	return model.UserInput{
-		Login:      null.StringFromPtr(b.Login),
-		TelegramID: null.IntFromPtr(b.TelegramId),
-		Username:   null.StringFromPtr(b.Username),
-		Role:       string(b.Role),
-		DivisionID: int32Ptr(b.DivisionId),
-		IsAdmin:    b.IsAdmin,
-		Blocked:    b.Blocked,
+		Login:       null.StringFromPtr(b.Login),
+		TelegramID:  null.IntFromPtr(b.TelegramId),
+		Username:    null.StringFromPtr(b.Username),
+		Role:        string(b.Role),
+		DivisionIDs: deref(b.DivisionIds),
+		IsAdmin:     b.IsAdmin,
+		Blocked:     b.Blocked,
 	}
-}
-
-func int32Ptr(p *int32) null.Int {
-	if p == nil {
-		return null.Int{}
-	}
-
-	return null.IntFrom(int64(*p))
 }
 
 func userDTO(u model.User) oas.User {
@@ -142,7 +134,7 @@ func userDTO(u model.User) oas.User {
 		TelegramId:  u.TelegramID.Ptr(),
 		Username:    u.Username.Ptr(),
 		Role:        oas.Role(u.Role),
-		Division:    divisionRef(u),
+		Divisions:   refs(u.Divisions),
 		IsAdmin:     u.IsAdmin,
 		HasPassword: &hasPassword,
 		BlockedAt:   u.BlockedAt.Ptr(),

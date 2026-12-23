@@ -370,7 +370,7 @@ func everything(t *testing.T, reader *repository.Reader) model.TransactionScope 
 		t.Fatalf("items: %v", err)
 	}
 
-	scope := model.TransactionScope{NoItem: true}
+	scope := model.TransactionScope{NoItem: true, Divisions: model.Divisions{All: true}}
 	for _, it := range items {
 		scope.ItemIDs = append(scope.ItemIDs, it.ID)
 	}

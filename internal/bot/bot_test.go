@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -14,7 +15,6 @@ import (
 
 	tg "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
-	"github.com/guregu/null/v6"
 
 	"investudy_bot/internal/access"
 	"investudy_bot/internal/bot/handler"
@@ -182,7 +182,7 @@ func TestReportGetsPolicyOfSender(t *testing.T) {
 
 	reports := &fakeReports{}
 	b := &Bot{api: api, adminID: 1, users: fakeUsers{
-		2: {Role: "division_head", DivisionID: null.IntFrom(7)},
+		2: {Role: "division_head", Divisions: []model.Ref{{ID: 7}, {ID: 9}}},
 		3: {Role: "cfo"},
 		4: {Role: "viewer"},
 	}}
@@ -204,7 +204,7 @@ func TestReportGetsPolicyOfSender(t *testing.T) {
 		t.Errorf("TELEGRAM_ADMIN_ID: %+v %q", reports.got, text)
 	}
 	if text := press(2); !strings.Contains(text, limited) || len(reports.got) != 2 ||
-		reports.got[1] != (access.Policy{LastLine: "1", DivisionID: 7}) {
+		!reflect.DeepEqual(reports.got[1], access.Policy{LastLine: "1", Divisions: model.Divisions{IDs: []int32{7, 9}}}) {
 		t.Errorf("руководитель: %+v %q", reports.got, text)
 	}
 	if text := press(3); strings.Contains(text, limited) || len(reports.got) != 3 || !reports.got[2].AllData {

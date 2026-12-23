@@ -85,7 +85,7 @@ function UserRow({ user, me, onEdit, onPassword }: { user: User; me: Me; onEdit:
       </td>
       <td>
         {roleTitle(user.role)}
-        {user.division && <div className="ui-muted">{user.division.name}</div>}
+        {user.divisions.length > 0 && <div className="ui-muted">{user.divisions.map((d) => d.name).join(', ')}</div>}
         {user.is_admin && (
           <div>
             <Tag tone="info">Администратор</Tag>

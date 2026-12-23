@@ -119,6 +119,15 @@ it('руководителю отдела не предлагаются отбо
   expect(screen.queryByRole('button', { name: 'Только кривые данные' })).toBeNull()
 })
 
+it('руководителю нескольких отделов — выбор из своих, без «Не заполнено»', async () => {
+  const head: Me = { ...admin, role: 'division_head', is_admin: false, sees_unmapped: false, divisions: dictionaries.divisions }
+  const { user } = open('/transactions?from=2026-02', { me: head })
+
+  await user.click(await screen.findByRole('button', { name: /Подразделение/ }))
+  const list = within(await screen.findByRole('listbox'))
+  expect(list.getAllByRole('option').map((o) => o.textContent)).toEqual(['Школа', 'ВИ'])
+})
+
 it('«Только кривые данные»: пропуски помечены, их колонки видны при любом наборе', async () => {
   localStorage.setItem('transactions.columns', '["sum_dash","sender"]')
   const { sent, user } = open('/transactions?from=2026-02', { rows: [{ ...tx(1), period: undefined, sum_dash: '0.00' }] })

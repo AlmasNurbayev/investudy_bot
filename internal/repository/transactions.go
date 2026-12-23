@@ -9,12 +9,13 @@ import (
 )
 
 // scopeWhere — граница доступа к проводкам: $1 — срез, $2 — видимые статьи,
-// $3 — видны ли проводки без статьи, $4 — подразделение (0 — все). Одна на
+// $3 — видны ли проводки без статьи, $4 — видимые
+// подразделения (NULL — все, см. divisionsArg). Одна на
 // все запросы к проводкам: справочник не должен выдать то, чего нет в выдаче.
 const scopeWhere = `
 	d.snapshot_id = $1
 	AND (d.item_id = ANY ($2::int[]) OR ($3::bool AND d.item_id IS NULL))
-	AND ($4::int = 0 OR d.division_id = $4)`
+	AND ($4::int[] IS NULL OR d.division_id = ANY ($4))`
 
 // filterWhere — граница доступа и отборы читателя: $5, $6 — период, $7–$9 —
 // статьи, подстатьи, подразделения. Одна на проводки и их сумму.
@@ -104,7 +105,7 @@ func (r *Reader) Transactions(
 		LIMIT $12`
 
 	rows, err := r.db.Query(ctx, query,
-		snapshotID, ids(scope.ItemIDs), scope.NoItem, scope.DivisionID,
+		snapshotID, ids(scope.ItemIDs), scope.NoItem, divisionsArg(scope.Divisions),
 		f.From, f.To, ids(f.ItemIDs), ids(f.SubItemIDs), ids(f.DivisionIDs),
 		key.Period, key.ID, limit)
 	if err != nil {
@@ -148,7 +149,7 @@ func (r *Reader) TransactionsTotal(
 
 	var out model.TransactionsTotal
 	if err := r.db.QueryRow(ctx, query,
-		snapshotID, ids(scope.ItemIDs), scope.NoItem, scope.DivisionID,
+		snapshotID, ids(scope.ItemIDs), scope.NoItem, divisionsArg(scope.Divisions),
 		f.From, f.To, ids(f.ItemIDs), ids(f.SubItemIDs), ids(f.DivisionIDs),
 	).Scan(&out.Count, &out.SumDash); err != nil {
 		return model.TransactionsTotal{}, fmt.Errorf("total of snapshot %d: %w", snapshotID, err)
@@ -177,7 +178,7 @@ func (r *Reader) Analytics(
 		WHERE ` + scopeWhere + `
 		  AND d.period IS NOT NULL`
 
-	rows, err := r.db.Query(ctx, query, snapshotID, ids(scope.ItemIDs), scope.NoItem, scope.DivisionID)
+	rows, err := r.db.Query(ctx, query, snapshotID, ids(scope.ItemIDs), scope.NoItem, divisionsArg(scope.Divisions))
 	if err != nil {
 		return nil, fmt.Errorf("analytics of snapshot %d: %w", snapshotID, err)
 	}
@@ -208,4 +209,14 @@ func ids(in []int32) []int32 {
 	}
 
 	return in
+}
+
+// divisionsArg — граница по подразделениям параметром запроса: NULL — все, список —
+// только они. Пустой список — ни одного, поэтому NULL уходит лишь при явном All.
+func divisionsArg(d model.Divisions) []int32 {
+	if d.All {
+		return nil
+	}
+
+	return ids(d.IDs)
 }

@@ -127,7 +127,7 @@ func (r *Reader) ClosedReport(
 	}
 
 	rows, err := r.db.Query(ctx, closedReport,
-		snapshotID, ids(scope.ItemIDs), scope.NoItem, scope.DivisionID, from, to, excluded)
+		snapshotID, ids(scope.ItemIDs), scope.NoItem, divisionsArg(scope.Divisions), from, to, excluded)
 	if err != nil {
 		return nil, fmt.Errorf("closed report for snapshot %d: %w", snapshotID, err)
 	}

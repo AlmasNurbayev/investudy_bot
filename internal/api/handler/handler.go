@@ -163,7 +163,6 @@ func meDTO(u model.User) oas.Me {
 		Username: u.Username.Ptr(),
 		Role:     oas.Role(u.Role),
 		IsAdmin:  u.IsAdmin,
-		Division: divisionRef(u),
 	}
 
 	// Роль без политики (не назначена, неизвестна) — не повод не отвечать
@@ -171,6 +170,10 @@ func meDTO(u model.User) oas.Me {
 	if p, err := access.ForUser(u); err == nil {
 		me.HasReport = true
 		me.SeesUnmapped = p.ShowUnmapped
+		if !p.Divisions.All {
+			divisions := refs(u.Divisions)
+			me.Divisions = &divisions
+		}
 		if p.LastLine != "" {
 			me.LastLine = &p.LastLine
 		}
@@ -202,12 +205,4 @@ func mustUser(ctx context.Context) model.User {
 	}
 
 	return u
-}
-
-func divisionRef(u model.User) *oas.Ref {
-	if !u.DivisionID.Valid {
-		return nil
-	}
-
-	return &oas.Ref{Id: int32(u.DivisionID.Int64), Name: u.DivisionName.String}
 }

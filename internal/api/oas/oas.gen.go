@@ -486,7 +486,9 @@ type LoginRequest struct {
 
 // Me defines model for Me.
 type Me struct {
-	Division *Ref `json:"division,omitempty"`
+	// Divisions Доступные подразделения — у руководителя отдела, одно или несколько. Нет поля —
+	// граница по подразделениям не действует.
+	Divisions *[]Ref `json:"divisions,omitempty"`
 
 	// HasReport Отчёт доступен. false — роль не назначена или неизвестна (например,
 	// viewer из старой таблицы бота): last_line тогда ничего не значит.
@@ -875,12 +877,14 @@ type TransactionsTotal struct {
 
 // User defines model for User.
 type User struct {
-	BlockedAt   *time.Time `json:"blocked_at,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
-	Division    *Ref       `json:"division,omitempty"`
-	HasPassword *bool      `json:"has_password,omitempty"`
-	Id          int64      `json:"id"`
-	IsAdmin     bool       `json:"is_admin"`
+	BlockedAt *time.Time `json:"blocked_at,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+
+	// Divisions Подразделения руководителя отдела; у остальных ролей пусто.
+	Divisions   []Ref `json:"divisions"`
+	HasPassword *bool `json:"has_password,omitempty"`
+	Id          int64 `json:"id"`
+	IsAdmin     bool  `json:"is_admin"`
 
 	// LastSeenAt Последний запрос на сайте по живым сессиям; null — не входил либо
 	// сессии погашены выходом, сменой пароля или блокировкой.
@@ -894,10 +898,12 @@ type User struct {
 
 // UserCreate defines model for UserCreate.
 type UserCreate struct {
-	Blocked    bool    `json:"blocked"`
-	DivisionId *int32  `json:"division_id,omitempty"`
-	IsAdmin    bool    `json:"is_admin"`
-	Login      *string `json:"login,omitempty"`
+	Blocked bool `json:"blocked"`
+
+	// DivisionIds Подразделения руководителя отдела, хотя бы одно; остальным ролям не задаются.
+	DivisionIds *[]int32 `json:"division_ids,omitempty"`
+	IsAdmin     bool     `json:"is_admin"`
+	Login       *string  `json:"login,omitempty"`
 
 	// Password Обязателен, если задан login.
 	Password   *string `json:"password,omitempty"`
@@ -914,13 +920,15 @@ type UserRef struct {
 
 // UserUpdate defines model for UserUpdate.
 type UserUpdate struct {
-	Blocked    bool    `json:"blocked"`
-	DivisionId *int32  `json:"division_id,omitempty"`
-	IsAdmin    bool    `json:"is_admin"`
-	Login      *string `json:"login,omitempty"`
-	Role       Role    `json:"role"`
-	TelegramId *int64  `json:"telegram_id,omitempty"`
-	Username   *string `json:"username,omitempty"`
+	Blocked bool `json:"blocked"`
+
+	// DivisionIds Подразделения руководителя отдела, хотя бы одно; остальным ролям не задаются.
+	DivisionIds *[]int32 `json:"division_ids,omitempty"`
+	IsAdmin     bool     `json:"is_admin"`
+	Login       *string  `json:"login,omitempty"`
+	Role        Role     `json:"role"`
+	TelegramId  *int64   `json:"telegram_id,omitempty"`
+	Username    *string  `json:"username,omitempty"`
 }
 
 // UserID defines model for UserID.

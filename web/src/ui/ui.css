@@ -476,6 +476,14 @@ html:has(.ui-modal-overlay) * {
   white-space: nowrap;
 }
 
+/* В форме выбранное видно целиком: по нему проверяют, к чему открывают доступ. */
+.ui-select__value--wrap {
+  max-width: none;
+  padding: var(--inv-space-xs) 0;
+  white-space: normal;
+  text-align: left;
+}
+
 /* --- Окна --- */
 .ui-modal-overlay {
   position: fixed;

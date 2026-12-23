@@ -47,7 +47,6 @@ export function MultiSelect({ label, value, onChange, options }: {
   onChange: (value: string[]) => void
   options: Option[]
 }) {
-  const { contains } = useFilter({ sensitivity: 'base' })
   const only = value.length === 1 && options.find((o) => o.value === value[0])
   const text = value.length === 0 ? 'Все' : only ? only.label : `Выбрано: ${value.length}`
 
@@ -58,24 +57,32 @@ export function MultiSelect({ label, value, onChange, options }: {
         <SelectValue className="ui-select__value">{text}</SelectValue>
         <span className="ui-select__chevron" aria-hidden="true" />
       </Button>
-      <Popover className="ui-popover">
-        <Autocomplete filter={contains}>
-          {/* Список открыли, чтобы искать: стрелки и Enter работают прямо из поля поиска. */}
-          {/* oxlint-disable-next-line jsx-a11y/no-autofocus */}
-          <SearchField className="ui-search" aria-label={`Найти: ${label}`} autoFocus>
-            <Input className="ui-input" placeholder="Найти" />
-          </SearchField>
-          <ListBox className="ui-listbox" renderEmptyState={() => <p className="ui-table__empty">Ничего не найдено</p>}>
-            {options.map((o) => (
-              <ListBoxItem key={o.value} id={o.value} textValue={o.label} className="ui-listbox__item ui-listbox__item--check">
-                <span className="ui-listbox__check" aria-hidden="true" />
-                {o.label}
-              </ListBoxItem>
-            ))}
-          </ListBox>
-        </Autocomplete>
-      </Popover>
+      <SearchList label={label} options={options} />
     </AriaSelect>
+  )
+}
+
+/** Список с поиском и галочками — для выбора нескольких. */
+export function SearchList({ label, options }: { label: string; options: Option[] }) {
+  const { contains } = useFilter({ sensitivity: 'base' })
+  return (
+    <Popover className="ui-popover">
+      <Autocomplete filter={contains}>
+        {/* Список открыли, чтобы искать: стрелки и Enter работают прямо из поля поиска. */}
+        {/* oxlint-disable-next-line jsx-a11y/no-autofocus */}
+        <SearchField className="ui-search" aria-label={`Найти: ${label}`} autoFocus>
+          <Input className="ui-input" placeholder="Найти" />
+        </SearchField>
+        <ListBox className="ui-listbox" renderEmptyState={() => <p className="ui-table__empty">Ничего не найдено</p>}>
+          {options.map((o) => (
+            <ListBoxItem key={o.value} id={o.value} textValue={o.label} className="ui-listbox__item ui-listbox__item--check">
+              <span className="ui-listbox__check" aria-hidden="true" />
+              {o.label}
+            </ListBoxItem>
+          ))}
+        </ListBox>
+      </Autocomplete>
+    </Popover>
   )
 }
 

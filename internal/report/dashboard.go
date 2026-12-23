@@ -175,7 +175,7 @@ func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time
 		}
 	}
 
-	facts, err := s.reader.PnlFacts(ctx, current.ID, ranges, 0)
+	facts, err := s.reader.PnlFacts(ctx, current.ID, ranges, model.Divisions{All: true})
 	if err != nil {
 		return Dashboard{}, err
 	}

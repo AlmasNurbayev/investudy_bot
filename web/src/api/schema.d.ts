@@ -221,7 +221,7 @@ export interface paths {
         /**
          * Изменить пользователя целиком (только администратор)
          * @description PUT, а не PATCH: форма всегда шлёт все поля, и «не прислали» не путается
-         *     с «очистили» (division_id при смене роли). Блокировка гасит все сессии
+         *     с «очистили» (division_ids при смене роли). Блокировка гасит все сессии
          *     пользователя и отзывает его токены; роль и подразделение читаются на
          *     каждом запросе, и их смена действует сразу без этого.
          */
@@ -646,7 +646,11 @@ export interface components {
             login?: string | null;
             username?: string | null;
             role: components["schemas"]["Role"];
-            division?: components["schemas"]["Ref"] | null;
+            /**
+             * @description Доступные подразделения — у руководителя отдела, одно или несколько. Нет поля —
+             *     граница по подразделениям не действует.
+             */
+            divisions?: components["schemas"]["Ref"][];
             is_admin: boolean;
             /**
              * @description Отчёт доступен. false — роль не назначена или неизвестна (например,
@@ -781,7 +785,8 @@ export interface components {
             telegram_id?: number | null;
             username?: string | null;
             role: components["schemas"]["Role"];
-            division?: components["schemas"]["Ref"] | null;
+            /** @description Подразделения руководителя отдела; у остальных ролей пусто. */
+            divisions: components["schemas"]["Ref"][];
             is_admin: boolean;
             has_password?: boolean;
             /** Format: date-time */
@@ -803,8 +808,8 @@ export interface components {
             telegram_id?: number | null;
             username?: string | null;
             role: components["schemas"]["Role"];
-            /** Format: int32 */
-            division_id?: number | null;
+            /** @description Подразделения руководителя отдела, хотя бы одно; остальным ролям не задаются. */
+            division_ids?: number[];
             is_admin: boolean;
             blocked: boolean;
         };

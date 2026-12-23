@@ -57,21 +57,30 @@ func NewUsers(db TxQuerier) *Users {
 }
 
 // userColumns — общий SELECT пользователя. last_seen_at — по всем сессиям:
-// администратору важно, когда человек заходил, а не через какое устройство.
+// администратору важно, когда человек заходил, а не через какое устройство. Подразделения —
+// двумя массивами в одном порядке: id и имена.
 const userColumns = `
 	u.id, u.login, u.telegram_id, u.username, u.role,
-	u.division_id, dv.name, u.is_admin, u.password_hash IS NOT NULL,
+	ARRAY(SELECT d.id FROM user_divisions ud JOIN divisions d ON d.id = ud.division_id
+	      WHERE ud.user_id = u.id ORDER BY d.name, d.id),
+	ARRAY(SELECT d.name FROM user_divisions ud JOIN divisions d ON d.id = ud.division_id
+	      WHERE ud.user_id = u.id ORDER BY d.name, d.id),
+	u.is_admin, u.password_hash IS NOT NULL,
 	u.blocked_at, (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = u.id),
 	u.created_at, u.updated_at`
 
-const userFrom = `FROM users u LEFT JOIN divisions dv ON dv.id = u.division_id`
+const userFrom = `FROM users u`
 
 func scanUser(row pgx.Row, extra ...any) (model.User, error) {
-	var u model.User
+	var (
+		u     model.User
+		ids   []int32
+		names []string
+	)
 
 	dest := []any{
 		&u.ID, &u.Login, &u.TelegramID, &u.Username, &u.Role,
-		&u.DivisionID, &u.DivisionName, &u.IsAdmin, &u.HasPassword,
+		&ids, &names, &u.IsAdmin, &u.HasPassword,
 		&u.BlockedAt, &u.LastSeenAt, &u.CreatedAt, &u.UpdatedAt,
 	}
 
@@ -81,6 +90,10 @@ func scanUser(row pgx.Row, extra ...any) (model.User, error) {
 		}
 
 		return model.User{}, err
+	}
+
+	for i, id := range ids {
+		u.Divisions = append(u.Divisions, model.Ref{ID: id, Name: names[i]})
 	}
 
 	return u, nil
@@ -148,19 +161,38 @@ func (r *Users) UserByLogin(ctx context.Context, login string) (model.User, stri
 // CreateUser заводит пользователя; hash — хеш пароля или "" (пароля нет).
 func (r *Users) CreateUser(ctx context.Context, in model.UserInput, hash string) (int64, error) {
 	const query = `
-		INSERT INTO users (login, telegram_id, username, role, division_id, is_admin, password_hash, blocked_at)
-		VALUES ($1, $2, $3, $4, $5, $6, nullif($7, ''), CASE WHEN $8 THEN now() END)
+		INSERT INTO users (login, telegram_id, username, role, is_admin, password_hash, blocked_at)
+		VALUES ($1, $2, $3, $4, $5, nullif($6, ''), CASE WHEN $7 THEN now() END)
 		RETURNING id`
 
 	var id int64
-	err := r.db.QueryRow(ctx, query,
-		in.Login, in.TelegramID, in.Username, in.Role, in.DivisionID, in.IsAdmin, hash, in.Blocked,
-	).Scan(&id)
-	if err != nil {
-		return 0, conflict(err, "create user")
+
+	err := r.inTx(ctx, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, query,
+			in.Login, in.TelegramID, in.Username, in.Role, in.IsAdmin, hash, in.Blocked,
+		).Scan(&id); err != nil {
+			return conflict(err, "create user")
+		}
+
+		return setDivisions(ctx, tx, id, in.DivisionIDs)
+	})
+
+	return id, err
+}
+
+// setDivisions заменяет подразделения пользователя.
+func setDivisions(ctx context.Context, tx pgx.Tx, userID int64, divisionIDs []int32) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM user_divisions WHERE user_id = $1`, userID); err != nil {
+		return fmt.Errorf("clear divisions: %w", err)
 	}
 
-	return id, nil
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO user_divisions (user_id, division_id) SELECT DISTINCT $1::bigint, unnest($2::int[])`,
+		userID, ids(divisionIDs)); err != nil {
+		return fmt.Errorf("set divisions: %w", err)
+	}
+
+	return nil
 }
 
 // UpdateCheck решает, допустима ли правка, глядя на пользователя до неё и
@@ -193,16 +225,20 @@ func (r *Users) UpdateUser(ctx context.Context, id int64, in model.UserInput, ch
 
 		const update = `
 			UPDATE users SET
-				login = $2, telegram_id = $3, username = $4, role = $5, division_id = $6,
-				is_admin = $7,
-				blocked_at = CASE WHEN $8 THEN coalesce(blocked_at, now()) END,
+				login = $2, telegram_id = $3, username = $4, role = $5,
+				is_admin = $6,
+				blocked_at = CASE WHEN $7 THEN coalesce(blocked_at, now()) END,
 				updated_at = now()
 			WHERE id = $1`
 
 		if _, err = tx.Exec(ctx, update,
-			id, in.Login, in.TelegramID, in.Username, in.Role, in.DivisionID, in.IsAdmin, in.Blocked,
+			id, in.Login, in.TelegramID, in.Username, in.Role, in.IsAdmin, in.Blocked,
 		); err != nil {
 			return conflict(err, "update user")
+		}
+
+		if err = setDivisions(ctx, tx, id, in.DivisionIDs); err != nil {
+			return err
 		}
 
 		if in.Blocked {
@@ -303,7 +339,7 @@ func (r *Users) SessionByToken(ctx context.Context, tokenHash []byte) (Session, 
 
 	u, err := scanUser(r.db.QueryRow(ctx,
 		`SELECT `+userColumns+`, s.last_seen_at, s.expires_at
-		 FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN divisions dv ON dv.id = u.division_id
+		 FROM sessions s JOIN users u ON u.id = s.user_id
 		 WHERE s.token_hash = $1`, tokenHash),
 		&s.LastSeenAt, &s.ExpiresAt)
 	if err != nil {

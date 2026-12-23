@@ -40,7 +40,7 @@ type Reader interface {
 	PnlSettings(ctx context.Context) (model.PnlSettings, error)
 	PeriodSettings(ctx context.Context) (model.PeriodSettings, error)
 	PnlStructure(ctx context.Context) (pnl.Structure, error)
-	PnlFacts(ctx context.Context, snapshotID int64, cols []period.Range, divisionID int32) ([]pnl.Fact, error)
+	PnlFacts(ctx context.Context, snapshotID int64, cols []period.Range, divisions model.Divisions) ([]pnl.Fact, error)
 	Items(ctx context.Context) ([]pnl.Ref, error)
 	Transactions(ctx context.Context, snapshotID int64, scope model.TransactionScope, f model.TransactionFilter, after *model.TransactionKey, limit int) ([]model.Transaction, error)
 	TransactionsTotal(ctx context.Context, snapshotID int64, scope model.TransactionScope, f model.TransactionFilter) (model.TransactionsTotal, error)
@@ -238,7 +238,7 @@ func (s *Service) ComparePnl(
 		cols[i] = period.Range{From: months[0].From, To: months[11].To}
 	}
 
-	facts, err := s.reader.PnlFacts(ctx, current.ID, cols, policy.DivisionID)
+	facts, err := s.reader.PnlFacts(ctx, current.ID, cols, policy.Divisions)
 	if err != nil {
 		return Comparison{}, err
 	}
@@ -282,11 +282,9 @@ func (s *Service) PnL(
 		structure = expand(structure, pnl.BySubItem, func(l pnl.Line) bool { return l.Kind == pnl.Section })
 	}
 
-	var facts []pnl.Fact
-	if division, visible := policy.Division(divisionID); visible {
-		if facts, err = s.reader.PnlFacts(ctx, current.ID, ranges, division); err != nil {
-			return PnL{}, err
-		}
+	facts, err := s.reader.PnlFacts(ctx, current.ID, ranges, policy.Division(divisionID))
+	if err != nil {
+		return PnL{}, err
 	}
 
 	rep, err := pnl.Build(structure, len(cols), facts, policy.LastLine)

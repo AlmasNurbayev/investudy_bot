@@ -143,12 +143,11 @@ type User struct {
 	TelegramID null.Int
 	Username   null.String
 	Role       string
-	// DivisionID и DivisionName — подразделение руководителя отдела.
-	DivisionID   null.Int
-	DivisionName null.String
-	IsAdmin      bool
-	HasPassword  bool
-	BlockedAt    null.Time
+	// Divisions — подразделения руководителя отдела, по имени; у остальных пусто.
+	Divisions   []Ref
+	IsAdmin     bool
+	HasPassword bool
+	BlockedAt   null.Time
 	// LastSeenAt — последний запрос на сайте по любой из сессий.
 	LastSeenAt null.Time
 	CreatedAt  time.Time
@@ -158,13 +157,13 @@ type User struct {
 // UserInput — изменяемые поля пользователя: то, что заводит и правит
 // администратор. Пароль задаётся отдельно.
 type UserInput struct {
-	Login      null.String
-	TelegramID null.Int
-	Username   null.String
-	Role       string
-	DivisionID null.Int
-	IsAdmin    bool
-	Blocked    bool
+	Login       null.String
+	TelegramID  null.Int
+	Username    null.String
+	Role        string
+	DivisionIDs []int32
+	IsAdmin     bool
+	Blocked     bool
 }
 
 // APIToken — токен стороннего сервиса (таблица api_tokens). Самого токена
@@ -195,9 +194,16 @@ type TransactionScope struct {
 	// ItemIDs — видимые статьи; пусто — ни одной.
 	ItemIDs []int32
 	// NoItem — видны и проводки без статьи.
-	NoItem bool
-	// DivisionID — единственное видимое подразделение; 0 — все.
-	DivisionID int32
+	NoItem    bool
+	Divisions Divisions
+}
+
+// Divisions — граница по подразделениям. Нулевое значение — ни одного: забытая
+// или потерянная граница закрывает данные, а не открывает всю компанию.
+type Divisions struct {
+	// All — видны все, и проводки без подразделения тоже; IDs тогда не важны.
+	All bool
+	IDs []int32
 }
 
 // TransactionFilter — отборы читателя. Пустой список — без отбора, 0 в списке —

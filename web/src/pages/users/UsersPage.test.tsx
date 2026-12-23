@@ -8,9 +8,9 @@ import { admin, mockApi, renderApp, type Reply } from '@/testing'
 import { Toaster } from '@/ui/Toaster'
 
 const at = '2026-12-01T05:00:00Z'
-const adminUser: User = { id: 1, login: 'admin', role: 'cfo', is_admin: true, has_password: true, created_at: at, updated_at: at }
+const adminUser: User = { id: 1, login: 'admin', role: 'cfo', divisions: [], is_admin: true, has_password: true, created_at: at, updated_at: at }
 const head: User = {
-  id: 2, login: 'head', username: 'Айгуль', telegram_id: 77, role: 'division_head', division: { id: 5, name: 'Школа' },
+  id: 2, login: 'head', username: 'Айгуль', telegram_id: 77, role: 'division_head', divisions: [{ id: 5, name: 'Школа' }],
   is_admin: false, has_password: true, created_at: at, updated_at: at,
 }
 
@@ -66,14 +66,16 @@ it('создание: подразделение спрашивается тол
   expect(screen.queryByRole('button', { name: /Подразделение/ })).toBeNull()
   await user.click(screen.getByRole('button', { name: /^Выберите роль/ }))
   await user.click(screen.getByRole('option', { name: 'Руководитель отдела' }))
-  await user.click(screen.getByRole('button', { name: /^Выберите подразделение/ }))
+  await user.click(screen.getByRole('button', { name: /^Выберите подразделения/ }))
   await user.click(screen.getByRole('option', { name: 'Сад' }))
+  await user.click(screen.getByRole('option', { name: 'Школа' }))
+  await user.keyboard('{Escape}')
   await user.click(screen.getByRole('button', { name: 'Создать' }))
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(sent).toEqual({
     login: 'head', password: 'long-password', username: null, telegram_id: null,
-    role: 'division_head', division_id: 6, is_admin: false, blocked: false,
+    role: 'division_head', division_ids: [6, 5], is_admin: false, blocked: false,
   })
 })
 
@@ -96,7 +98,7 @@ it('правка: смена роли убирает подразделение 
 
   await waitFor(() =>
     expect(sent).toEqual({
-      login: 'head', username: 'Айгуль', telegram_id: 77, role: 'cco', division_id: null, is_admin: false, blocked: true,
+      login: 'head', username: 'Айгуль', telegram_id: 77, role: 'cco', division_ids: [], is_admin: false, blocked: true,
     }),
   )
 })
@@ -126,7 +128,7 @@ it('блокировка — после подтверждения, меняет
   await user.click(screen.getByRole('button', { name: 'Да' }))
 
   expect(await screen.findByText('Проверьте данные: это последний администратор')).toBeTruthy()
-  expect(sent).toMatchObject({ login: 'head', role: 'division_head', division_id: 5, blocked: true })
+  expect(sent).toMatchObject({ login: 'head', role: 'division_head', division_ids: [5], blocked: true })
 })
 
 it('смена своего пароля возвращает на вход: сервер погасил и эту сессию', async () => {

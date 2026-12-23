@@ -48,7 +48,7 @@ export default function TransactionsPage({ me }: { me: Me }) {
         <SnapshotSelect value={filters.snapshot} shown={list.isPlaceholderData ? undefined : first?.snapshot} onChange={(snapshot) => update({ snapshot })} />
       </div>
       <div className="ui-toolbar">
-        <DictionaryFilters filters={filters} blankItem={me.sees_unmapped} onChange={update} />
+        <DictionaryFilters filters={filters} blankItem={me.sees_unmapped} blankDivision={!me.divisions} onChange={update} />
         {/* Пропуски правит тот, кто видит и проводки без статьи; остальным список показался бы полным. */}
         {me.sees_unmapped && (
           <ToggleButton className="ui-button ui-button--secondary ui-button--md tx-gaps-toggle" isSelected={!!filters.gaps} onChange={(on) => update({ gaps: on || undefined })}>
@@ -127,10 +127,12 @@ function PeriodSelects({ filters, today, onChange }: { filters: Filters; today: 
   )
 }
 
-function DictionaryFilters({ filters, blankItem, onChange }: {
+function DictionaryFilters({ filters, blankItem, blankDivision, onChange }: {
   filters: Filters
   /** Проводки без статьи видны не всем: остальным такой отбор всегда дал бы пустоту. */
   blankItem: boolean
+  /** И проводки без подразделения: руководителю отдела видны только проводки его подразделений. */
+  blankDivision: boolean
   onChange: (f: Partial<Filters>) => void
 }) {
   const { data, error } = useDictionaries(filters.snapshot)
@@ -156,13 +158,13 @@ function DictionaryFilters({ filters, blankItem, onChange }: {
         onChange={(v) => onChange({ sub_item: v.map(Number) })}
         options={options(subItemsOf(data, filters.item), true)}
       />
-      {/* Руководителю отдела видно только своё подразделение — выбирать не из чего. */}
+      {/* У руководителя одного отдела выбирать не из чего. */}
       {data.divisions.length > 1 && (
         <MultiSelect
           label="Подразделение"
           value={filters.division.map(String)}
           onChange={(v) => onChange({ division: v.map(Number) })}
-          options={options(data.divisions, true)}
+          options={options(data.divisions, blankDivision)}
         />
       )}
     </>

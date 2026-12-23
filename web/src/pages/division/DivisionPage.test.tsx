@@ -10,7 +10,7 @@ import DivisionPage from './DivisionPage'
 const at = '2026-03-05T04:00:00Z'
 const snapshot = { id: 4, taken_at: at, stale: false }
 const divisions = [{ id: 2, name: 'ВИ' }, { id: 5, name: 'отдел продаж' }]
-const head: Me = { id: 2, login: 'vika', role: 'division_head', is_admin: false, has_report: true, sees_unmapped: false, division: divisions[1] }
+const head: Me = { id: 2, login: 'vika', role: 'division_head', is_admin: false, has_report: true, sees_unmapped: false, divisions: [divisions[1]!] }
 
 const report: PnlReport = {
   snapshot,
@@ -120,4 +120,11 @@ it('последний выбор помнит браузер, ссылка ва
   const gone = open('/division', admin)
   await screen.findByRole('rowheader', { name: 'курсы' })
   expect(gone.asked.at(-1)).toBe('pnl?grain=month&division=2')
+})
+
+it('руководитель нескольких подразделений выбирает из своих', async () => {
+  const { asked } = open('/division', { ...head, divisions })
+  await screen.findByRole('rowheader', { name: 'курсы' })
+  expect(screen.getByRole('button', { name: /ВИ Подразделение/ })).toBeTruthy()
+  expect(asked).toEqual(['dictionaries?line=1', 'pnl?grain=month&division=2'])
 })

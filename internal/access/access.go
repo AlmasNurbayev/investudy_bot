@@ -7,6 +7,7 @@ package access
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"investudy_bot/internal/model"
 )
@@ -63,19 +64,19 @@ func Valid(r Role) bool {
 // User — то, что политике нужно знать о пользователе.
 type User struct {
 	Role Role
-	// DivisionID — подразделение руководителя отдела; у остальных 0.
-	DivisionID int32
-	IsAdmin    bool
+	// DivisionIDs — подразделения руководителя отдела; у остальных ролей не важны.
+	DivisionIDs []int32
+	IsAdmin     bool
 }
 
 // Policy — что пользователю можно видеть.
 type Policy struct {
 	// LastLine — код последней видимой строки ОПиУ, включительно; "" — все.
 	LastLine string
-	// DivisionID — единственное видимое подразделение; 0 — все. Фильтр
+	// Divisions — видимые подразделения. Фильтр
 	// накладывается в запросе до агрегации: чужие суммы не должны попасть
 	// ни в строки, ни в итоги, ни в раскрытие.
-	DivisionID int32
+	Divisions model.Divisions
 	// ShowUnmapped — видеть неразмеченные статьи и проводки без статьи:
 	// администратору, потому что чинить разметку ему, и тем, кто видит все
 	// данные. Остальным достаточно знать, что отчёт неполон.
@@ -85,15 +86,17 @@ type Policy struct {
 	AllData bool
 }
 
-// Division — подразделение, по которому читать данные, если читатель выбрал id
-// (0 — без выбора). false — id ему не виден: выбор границу не расширяет, и ответ
-// должен быть пустым.
-func (p Policy) Division(id int32) (int32, bool) {
-	if p.DivisionID == 0 {
-		return id, true
+// Division — по каким подразделениям читать данные, если читатель выбрал id
+// (0 — без выбора). Выбор границу не расширяет: чужое id не даёт ни одного.
+func (p Policy) Division(id int32) model.Divisions {
+	switch {
+	case id == 0:
+		return p.Divisions
+	case p.Divisions.All || slices.Contains(p.Divisions.IDs, id):
+		return model.Divisions{IDs: []int32{id}}
 	}
 
-	return p.DivisionID, id == 0 || id == p.DivisionID
+	return model.Divisions{}
 }
 
 // ErrNoDivision — руководитель отдела без подразделения.
@@ -112,14 +115,14 @@ func For(u User) (Policy, error) {
 
 	// Нет последней строки — нет и границы: видно всё, а не только разделы ОПиУ.
 	all := last == ""
-	p := Policy{LastLine: last, ShowUnmapped: u.IsAdmin || all, AllData: all}
+	p := Policy{LastLine: last, Divisions: model.Divisions{All: true}, ShowUnmapped: u.IsAdmin || all, AllData: all}
 
 	if u.Role == DivisionHead {
-		if u.DivisionID == 0 {
+		if len(u.DivisionIDs) == 0 {
 			return Policy{}, ErrNoDivision
 		}
 
-		p.DivisionID = u.DivisionID
+		p.Divisions = model.Divisions{IDs: u.DivisionIDs}
 	}
 
 	return p, nil
@@ -127,11 +130,16 @@ func For(u User) (Policy, error) {
 
 // ForUser — политика пользователя из таблицы users: одна на сайт и бота.
 func ForUser(u model.User) (Policy, error) {
-	return For(User{Role: Role(u.Role), DivisionID: int32(u.DivisionID.Int64), IsAdmin: u.IsAdmin})
+	ids := make([]int32, len(u.Divisions))
+	for i, d := range u.Divisions {
+		ids[i] = d.ID
+	}
+
+	return For(User{Role: Role(u.Role), DivisionIDs: ids, IsAdmin: u.IsAdmin})
 }
 
 // Full — видно всё. Для TELEGRAM_ADMIN_ID: у него может не быть строки в
 // users, а значит, и роли.
 func Full() Policy {
-	return Policy{ShowUnmapped: true, AllData: true}
+	return Policy{Divisions: model.Divisions{All: true}, ShowUnmapped: true, AllData: true}
 }

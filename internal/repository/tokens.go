@@ -119,7 +119,6 @@ func (r *Users) TokenByHash(ctx context.Context, tokenHash []byte) (TokenGrant, 
 		 FROM api_tokens t
 		 JOIN users tu ON tu.id = t.user_id
 		 JOIN users u ON u.id = t.user_id
-		 LEFT JOIN divisions dv ON dv.id = u.division_id
 		 WHERE t.token_hash = $1`, tokenHash),
 		&g.Token.ID, &g.Token.Name, &g.Token.UserID, &g.Token.UserName,
 		&g.Token.CreatedBy, &g.Token.CreatedAt, &g.Token.ExpiresAt, &g.Token.LastUsedAt, &g.Token.RevokedAt,

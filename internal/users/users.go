@@ -155,10 +155,10 @@ func Validate(in model.UserInput) []string {
 	}
 
 	switch {
-	case role == access.DivisionHead && !in.DivisionID.Valid:
-		problems = append(problems, "руководителю отдела нужно подразделение")
-	case role != access.DivisionHead && in.DivisionID.Valid:
-		problems = append(problems, "подразделение задаётся только руководителю отдела")
+	case role == access.DivisionHead && len(in.DivisionIDs) == 0:
+		problems = append(problems, "руководителю отдела нужно хотя бы одно подразделение")
+	case role != access.DivisionHead && len(in.DivisionIDs) > 0:
+		problems = append(problems, "подразделения задаются только руководителю отдела")
 	}
 
 	if !in.Login.Valid && !in.TelegramID.Valid {

@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm, useWatch } from 'react-hook-form'
 
 import type { Me, User, UserUpdate } from '@/api'
-import { CheckboxField, SelectField, TextField } from '@/form/fields'
+import { CheckboxField, MultiSelectField, SelectField, TextField } from '@/form/fields'
 import { isRole, roleOptions } from '@/roles'
 import { Button } from '@/ui/Button'
 import { ErrorAlert } from '@/ui/Card'
@@ -22,7 +22,7 @@ const schema = z
     username: z.string().trim(),
     telegramId: z.string().trim().regex(/^([1-9]\d{0,14})?$/, 'Только цифры, без @ и пробелов'),
     role: z.string().refine(isRole, 'Роль не выбрана'),
-    divisionId: z.string(),
+    divisionIds: z.array(z.string()),
     isAdmin: z.boolean(),
   })
   .superRefine((v, ctx) => {
@@ -30,7 +30,7 @@ const schema = z
     if (!v.login && !v.telegramId) fail('login', 'Нужен логин или Telegram-id, иначе войти некуда')
     if (v.creating && v.login && !v.password) fail('password', 'Для входа на сайт нужен пароль')
     if (v.creating && !v.login && v.password) fail('login', 'Пароль без логина не нужен')
-    if (v.role === 'division_head' && !v.divisionId) fail('divisionId', 'Подразделение не выбрано')
+    if (v.role === 'division_head' && v.divisionIds.length === 0) fail('divisionIds', 'Подразделение не выбрано')
   })
 type UserForm = z.input<typeof schema>
 
@@ -48,7 +48,7 @@ export function UserFormModal({ user, me, onClose }: { user?: User; me: Me; onCl
       username: user?.username ?? '',
       telegramId: user?.telegram_id ? String(user.telegram_id) : '',
       role: user && isRole(user.role) ? user.role : '',
-      divisionId: user?.division ? String(user.division.id) : '',
+      divisionIds: user?.divisions.map((d) => String(d.id)) ?? [],
       isAdmin: user?.is_admin ?? false,
     },
   })
@@ -60,8 +60,8 @@ export function UserFormModal({ user, me, onClose }: { user?: User; me: Me; onCl
       telegram_id: v.telegramId ? Number(v.telegramId) : null,
       username: v.username || null,
       role: v.role,
-      // Подразделение бывает только у руководителя отдела; выбранное до смены роли не шлём.
-      division_id: v.role === 'division_head' ? Number(v.divisionId) : null,
+      // Подразделения бывают только у руководителя отдела; выбранные до смены роли не шлём.
+      division_ids: v.role === 'division_head' ? v.divisionIds.map(Number) : [],
       is_admin: v.isAdmin,
     }
     const onSuccess = (saved: User) => {
@@ -85,12 +85,12 @@ export function UserFormModal({ user, me, onClose }: { user?: User; me: Me; onCl
         <TextField control={control} name="username" label="Имя" hint="Подпись в списке" autoComplete="off" />
         <SelectField control={control} name="role" label="Роль" placeholder="Выберите роль" options={roleOptions} required />
         {role === 'division_head' && (
-          <SelectField
+          <MultiSelectField
             control={control}
-            name="divisionId"
-            label="Подразделение"
-            hint="Руководитель видит данные только своего подразделения"
-            placeholder="Выберите подразделение"
+            name="divisionIds"
+            label="Подразделения"
+            hint="Одно или несколько. Данные остальных руководитель не видит"
+            placeholder="Выберите подразделения"
             options={(divisions.data ?? []).map((d) => ({ value: String(d.id), label: d.name }))}
             required
           />

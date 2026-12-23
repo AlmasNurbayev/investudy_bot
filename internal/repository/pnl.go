@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"investudy_bot/internal/lib/period"
+	"investudy_bot/internal/model"
 	"investudy_bot/internal/pnl"
 )
 
@@ -124,13 +125,13 @@ func writeStructure(ctx context.Context, tx pgx.Tx, s pnl.Structure) error {
 // PnlFacts читает агрегаты ОПиУ по колонкам внутри одной версии среза.
 //
 // Колонки любой гранулярности — просто список полуинтервалов, поэтому запрос
-// один на отчёт, а не по запросу на колонку. divisionID = 0 — все
-// подразделения; иначе фильтр руководителя отдела стоит в WHERE, до
+// один на отчёт, а не по запросу на колонку. divisions — граница по
+// подразделениям: фильтр руководителя отдела стоит в WHERE, до
 // агрегации: чужие суммы не попадают ни в одну строку и ни в один итог.
 //
 // Отсечение по period, а не по date: ОПиУ строится по учётным периодам.
 func (r *Reader) PnlFacts(
-	ctx context.Context, snapshotID int64, cols []period.Range, divisionID int32,
+	ctx context.Context, snapshotID int64, cols []period.Range, divisions model.Divisions,
 ) ([]pnl.Fact, error) {
 	// Джойны левые по той же причине, что в ClosedReport: строка без аналитики
 	// обязана дойти до движка — без статьи она станет неразмеченной, без
@@ -151,7 +152,7 @@ func (r *Reader) PnlFacts(
 		LEFT JOIN sub_items si ON si.id = d.sub_item_id
 		WHERE d.snapshot_id = $1
 		  AND d.period >= $5 AND d.period < $6
-		  AND ($4::int = 0 OR d.division_id = $4)
+		  AND ($4::int[] IS NULL OR d.division_id = ANY ($4))
 		  AND d.sum_dash IS NOT NULL
 		GROUP BY 1, 2, 3, 4, 5, 6, 7`
 
@@ -173,7 +174,7 @@ func (r *Reader) PnlFacts(
 
 	// Охватывающий диапазон ($5, $6) — подсказка планировщику: из одного
 	// джойна с unnest он диапазон по period для индекса не выведет.
-	rows, err := r.db.Query(ctx, query, snapshotID, froms, tos, divisionID, lo, hi)
+	rows, err := r.db.Query(ctx, query, snapshotID, froms, tos, divisionsArg(divisions), lo, hi)
 	if err != nil {
 		return nil, fmt.Errorf("pnl facts for snapshot %d: %w", snapshotID, err)
 	}

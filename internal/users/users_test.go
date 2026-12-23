@@ -14,7 +14,7 @@ func TestValidate(t *testing.T) {
 	ok := []model.UserInput{
 		{Login: null.StringFrom("a"), Role: "cfo"},
 		{TelegramID: null.IntFrom(42), Role: "coo"},
-		{Login: null.StringFrom("a"), Role: "division_head", DivisionID: null.IntFrom(3)},
+		{Login: null.StringFrom("a"), Role: "division_head", DivisionIDs: []int32{3, 4}},
 	}
 	for _, in := range ok {
 		if p := Validate(in); len(p) > 0 {
@@ -25,7 +25,7 @@ func TestValidate(t *testing.T) {
 	bad := map[string]model.UserInput{
 		"роль viewer": {Login: null.StringFrom("a"), Role: "viewer"},
 		"руководитель без подразделения": {Login: null.StringFrom("a"), Role: "division_head"},
-		"подразделение у опердира":       {Login: null.StringFrom("a"), Role: "coo", DivisionID: null.IntFrom(3)},
+		"подразделение у опердира":       {Login: null.StringFrom("a"), Role: "coo", DivisionIDs: []int32{3, 4}},
 		"ни логина, ни Telegram":         {Role: "cfo"},
 		"отрицательный Telegram-id":      {TelegramID: null.IntFrom(-1), Role: "cfo"},
 	}

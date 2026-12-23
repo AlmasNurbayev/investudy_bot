@@ -14,9 +14,10 @@ import { loadLast, saveLast } from './last'
 /** Последняя строка отчёта подразделения: у кого до неё проводок нет, того нет и в списке. */
 const GROSS_PROFIT = '1'
 
-/** ОПиУ одного подразделения. У руководителя отдела оно своё, остальные выбирают из списка. */
+/** ОПиУ одного подразделения. Единственное своё открывается сразу, из нескольких и из всех выбирают. */
 export default function DivisionPage({ me }: { me: Me }) {
-  return me.division ? <Report division={me.division} title={`Подразделение: ${me.division.name}`} /> : <ChosenDivision />
+  const [own, ...others] = me.divisions ?? []
+  return own && others.length === 0 ? <Report division={own} title={`Подразделение: ${own.name}`} /> : <ChosenDivision />
 }
 
 function ChosenDivision() {

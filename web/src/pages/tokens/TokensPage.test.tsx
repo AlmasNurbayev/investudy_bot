@@ -9,9 +9,9 @@ import TokensPage from './TokensPage'
 
 const at = '2026-12-01T05:00:00Z'
 const users: User[] = [
-  { id: 1, login: 'admin', role: 'cfo', is_admin: true, created_at: at, updated_at: at },
-  { id: 2, login: 'crm', role: 'coo', is_admin: false, created_at: at, updated_at: at },
-  { id: 3, login: 'old', role: 'coo', is_admin: false, blocked_at: at, created_at: at, updated_at: at },
+  { id: 1, login: 'admin', role: 'cfo', divisions: [], is_admin: true, created_at: at, updated_at: at },
+  { id: 2, login: 'crm', role: 'coo', divisions: [], is_admin: false, created_at: at, updated_at: at },
+  { id: 3, login: 'old', role: 'coo', divisions: [], is_admin: false, blocked_at: at, created_at: at, updated_at: at },
 ]
 const crm: Token = { id: 7, name: 'CRM', user: { id: 2, name: 'crm' }, created_by: 1, created_at: at }
 

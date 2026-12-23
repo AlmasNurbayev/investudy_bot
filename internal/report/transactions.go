@@ -215,7 +215,7 @@ func (s *Service) scope(ctx context.Context, policy access.Policy, line string) 
 			return model.TransactionScope{}, err
 		}
 
-		return model.TransactionScope{ItemIDs: ids, DivisionID: policy.DivisionID}, nil
+		return model.TransactionScope{ItemIDs: ids, Divisions: policy.Divisions}, nil
 	}
 
 	visible, err := structure.VisibleItems(items, policy.LastLine, policy.ShowUnmapped)
@@ -232,7 +232,7 @@ func (s *Service) scope(ctx context.Context, policy access.Policy, line string) 
 	}
 
 	return model.TransactionScope{
-		ItemIDs: visible, NoItem: policy.ShowUnmapped, DivisionID: policy.DivisionID,
+		ItemIDs: visible, NoItem: policy.ShowUnmapped, Divisions: policy.Divisions,
 	}, nil
 }
 

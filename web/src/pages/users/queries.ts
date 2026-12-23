@@ -64,7 +64,7 @@ function toUpdate(u: User): UserUpdate {
     telegram_id: u.telegram_id ?? null,
     username: u.username ?? null,
     role: u.role,
-    division_id: u.division?.id ?? null,
+    division_ids: u.divisions.map((d) => d.id),
     is_admin: u.is_admin,
     blocked: !!u.blocked_at,
   }
