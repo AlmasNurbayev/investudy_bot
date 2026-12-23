@@ -8,13 +8,14 @@ Google Sheets → cmd/parser → PostgreSQL → Telegram-бот
                                         → REST API → веб-интерфейс (web/)
 ```
 
-Пять бинарников на Go в одном Docker-образе; сайт — отдельный образ с nginx.
+Шесть бинарников на Go в одном Docker-образе; сайт — отдельный образ с nginx.
 
 | Бинарник          | Роль                                         | Как живёт                         |
 | ----------------- | -------------------------------------------- | --------------------------------- |
 | **cmd/parser/**   | загрузка среза из Google Sheets в PostgreSQL | одноразовый, запускается кроном   |
 | **cmd/migrator/** | миграции БД (golang-migrate)                 | одноразовый, стартует до сервисов |
 | **cmd/prunedb/**  | чистка истории снепшотов (`-scheme monthly`) | одноразовый, запускается кроном   |
+| **cmd/admin/**    | первый администратор сайта (`-login almas`)  | одноразовый, запускается руками   |
 | **cmd/bot/**      | Telegram-бот, читает из PostgreSQL           | демон                             |
 | **cmd/api/**      | REST API на fiber, читает из PostgreSQL      | демон                             |
 
@@ -43,12 +44,12 @@ Google Sheets → cmd/parser → PostgreSQL → Telegram-бот
 cp .env.example .env   # заполнить; переменные описаны в самом файле
 make up                # PostgreSQL
 make migrate-up        # схема
+make admin LOGIN=almas # администратор сайта, спросит пароль
 make dev-parser        # загрузить срез из Google Sheets
 make dev-web           # API и сайт на http://localhost:5175
 ```
 
-Первого администратора сайта заводят в базе вручную — [docs/api.md](docs/api.md),
-«Формат хеша пароля». Бот запускается отдельно: `make dev-bot`.
+Остальных пользователей администратор заводит на сайте. Бот запускается отдельно: `make dev-bot`.
 
 ## Разработка
 

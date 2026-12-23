@@ -17,6 +17,7 @@ COMPOSE := docker compose -f docker-compose.yml
 IMAGE   ?= investudy_bot:latest
 WEB_IMAGE ?= investudy_web:latest
 SCHEME  ?= monthly
+ROLE    ?= cfo
 PKG     ?= ./...
 
 .DEFAULT_GOAL := help
@@ -104,6 +105,11 @@ migrate-down: ## откатить последнюю миграцию
 .PHONY: prune
 prune: ## почистить историю снепшотов (SCHEME=monthly)
 	go run ./cmd/prunedb -scheme $(SCHEME)
+
+.PHONY: admin
+admin: ## завести администратора сайта (LOGIN=almas, ROLE=cfo); спросит пароль
+	@test -n "$(LOGIN)" || { echo "Укажите логин: make admin LOGIN=almas"; exit 1; }
+	@go run ./cmd/admin -login '$(LOGIN)' -role '$(ROLE)'
 
 # --- сборка ----------------------------------------------------------------
 

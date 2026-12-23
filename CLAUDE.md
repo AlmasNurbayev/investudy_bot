@@ -7,13 +7,14 @@
 Сервис для загрузки, хранения и отдачи финансовой информации.
 Данные идут по цепочке Google Sheets → PostgreSQL → Telegram-бот (Go) и REST API.
 
-Пять бинарников, один общий Docker-образ:
+Шесть бинарников, один общий Docker-образ:
 
 | Бинарник          | Роль                                         | Как живёт                         |
 | ----------------- | -------------------------------------------- | --------------------------------- |
 | **cmd/parser/**   | загрузка среза из Google Sheets в PostgreSQL | одноразовый, запускается кроном   |
 | **cmd/migrator/** | миграции БД (golang-migrate)                 | одноразовый, стартует до сервисов |
 | **cmd/prunedb/**  | чистка истории снепшотов (`-scheme monthly`) | одноразовый, запускается кроном   |
+| **cmd/admin/**    | первый администратор сайта (`-login almas`)  | одноразовый, запускается руками   |
 | **cmd/bot/**      | Telegram-бот, читает из PostgreSQL           | демон                             |
 | **cmd/api/**      | REST API на fiber, читает из PostgreSQL      | демон                             |
 
@@ -223,7 +224,7 @@ SPA на React — `web/`, отдельный образ с nginx. **Подро�
 
 `cmd/api` читает конфиг через `config.LoadAPI()`: `POSTGRES_*`, `DB_TIMEOUT`, `API_PORT`, `API_COOKIE_SECURE`. Доступы к Sheets и Telegram ему не нужны. Домена cookie нет намеренно: сайт same-origin через nginx, и cookie без `Domain` привязана к своему хосту.
 
-Мигратору и `prunedb` нужны только `POSTGRES_*` и `DB_TIMEOUT` — они читают конфиг через `config.LoadPostgres()`, а не через `Load()`, чтобы не требовать доступов к Sheets.
+Мигратору, `prunedb` и `admin` нужны только `POSTGRES_*` и `DB_TIMEOUT` — они читают конфиг через `config.LoadPostgres()`, а не через `Load()`, чтобы не требовать доступов к Sheets.
 
 `TELEGRAM_BOT_TOKEN` и `TELEGRAM_ADMIN_ID` обязательны и для парсера: он пишет администратору о неудачной загрузке. Получатель ровно один — тот, чей id в переменной; пользователи с `is_admin` оповещений не получают. Обязательны намеренно — грузить данные, не имея канала для жалобы, хуже, чем не стартовать: о падениях тогда никто не узнает до первого расхождения в отчёте.
 
@@ -248,6 +249,7 @@ make generate          # сервер и TS-типы из api/openapi.yaml (dev-
 make migrate-up        # накатить миграции
 make migrate-down      # откатить последнюю
 make prune             # чистка истории (SCHEME=monthly)
+make admin LOGIN=almas # завести администратора сайта, спросит пароль
 make build             # бинарники в _bin/
 make test              # тесты без БД (интеграционные пропускаются)
 make test-integration TEST_DATABASE_URL=postgres://...   # тесты с БД
@@ -276,6 +278,7 @@ investudy_bot/
 │   ├── parser/        # загрузка среза
 │   ├── migrator/      # миграции
 │   ├── prunedb/       # чистка истории
+│   ├── admin/         # первый администратор сайта
 │   ├── bot/           # Telegram-бот
 │   └── api/           # REST API
 ├── internal/
