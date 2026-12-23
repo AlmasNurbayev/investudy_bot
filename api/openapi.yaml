@@ -155,8 +155,9 @@ paths:
       summary: Выручка и прибыль компании помесячно за три последних года
       description: |
         Текущий год — по текущий месяц, два прошлых — целиком; пока не закрыт
-        прошлый декабрь — прошлый год и два года до него. По всей
-        компании — одинаково для всех ролей, руководителю отдела тоже.
+        прошлый декабрь — прошлый год и два года до него. Отдельно — выручка
+        подразделений за текущий месяц. По всей компании — одинаково для всех ролей,
+        руководителю отдела тоже.
         Считает тот же движок, что `/api/pnl`.
       parameters:
         - name: snapshot
@@ -194,7 +195,8 @@ paths:
         помнит версию среза и период, поэтому загрузка новых данных посреди
         обхода страниц не путает; остальные отборы повторяются без изменений.
 
-        Проводки без учётного периода сюда не попадают, как и в отчёт.
+        Проводки без учётного периода сюда не попадают, как и в отчёт; найти их можно
+        отбором `gaps`.
       parameters:
         - name: from
           in: query
@@ -238,6 +240,15 @@ paths:
           explode: false
           schema:
             $ref: '#/components/schemas/IDs'
+        - name: gaps
+          in: query
+          description: |
+            `true` — только проводки, где не заполнены дата, период или подразделение;
+            нулевая и пустая сумма пропуском не считаются. Проводка без периода
+            относится к месяцу по дате, а без обеих — попадает в любой период.
+          schema:
+            type: boolean
+            default: false
         - name: snapshot
           in: query
           description: Версия среза; по умолчанию — рабочая (новейшая непустая).
@@ -800,7 +811,7 @@ components:
 
     Dashboard:
       type: object
-      required: [snapshot, years, months, total_months, closing_days, series, incomplete]
+      required: [snapshot, years, months, total_months, closing_days, series, month_revenue, incomplete]
       properties:
         snapshot:
           $ref: '#/components/schemas/SnapshotRef'
@@ -830,9 +841,48 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DashboardSeries'
+        month_revenue:
+          $ref: '#/components/schemas/DashboardMonthRevenue'
         incomplete:
           description: В этих месяцах есть неразмеченные статьи — цифры неполные.
           type: boolean
+
+    DashboardMonthRevenue:
+      type: object
+      description: |
+        Выручка подразделений за текущий календарный месяц: строки 1.1 + 1.2 ОПиУ
+        (доходы минус возвраты). Месяц ещё идёт, суммы неполные. Одинаково для всех ролей.
+      required: [month, title, total, divisions]
+      properties:
+        month:
+          type: string
+          example: 2026-12
+        title:
+          type: string
+          example: Дек 2026
+        total:
+          $ref: '#/components/schemas/Money'
+        divisions:
+          description: |
+            От большей суммы к меньшей, без нулевых. Сумма бывает отрицательной:
+            возвратов больше, чем доходов.
+          type: array
+          items:
+            $ref: '#/components/schemas/DivisionRevenue'
+
+    DivisionRevenue:
+      type: object
+      required: [name, sum]
+      properties:
+        id:
+          description: Нет — подразделение не заполнено.
+          type: integer
+          format: int32
+        name:
+          description: Пусто — подразделение не заполнено.
+          type: string
+        sum:
+          $ref: '#/components/schemas/Money'
 
     DashboardYear:
       type: object
@@ -908,7 +958,7 @@ components:
     Transaction:
       type: object
       description: Проводка листа ДДС. Поле отсутствует — ячейка в листе пустая.
-      required: [id, period]
+      required: [id]
       properties:
         id:
           description: |
@@ -917,9 +967,12 @@ components:
           type: integer
           format: int64
         period:
-          description: Учётный период; отчёт собирается по нему, а не по date.
+          description: |
+            Учётный период; отчёт собирается по нему, а не по date. Отсутствует только
+            при отборе `gaps`.
           type: string
           format: date
+          nullable: true
         date:
           type: string
           format: date
@@ -1006,6 +1059,16 @@ components:
             - $ref: '#/components/schemas/Money'
           nullable: true
 
+    TransactionsTotal:
+      type: object
+      required: [count, sum_dash]
+      properties:
+        count:
+          type: integer
+          format: int64
+        sum_dash:
+          $ref: '#/components/schemas/Money'
+
     TransactionPage:
       type: object
       required: [snapshot, from, to, items]
@@ -1023,6 +1086,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Transaction'
+        total:
+          description: Итог по всем проводкам под отборами. Только на первой странице.
+          allOf:
+            - $ref: '#/components/schemas/TransactionsTotal'
         next_cursor:
           description: Нет — страница последняя.
           type: string

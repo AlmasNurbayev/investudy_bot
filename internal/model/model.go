@@ -208,9 +208,20 @@ type TransactionFilter struct {
 	ItemIDs     []int32
 	SubItemIDs  []int32
 	DivisionIDs []int32
+	// Gaps — только проводки без даты, периода или подразделения, в том числе те,
+	// которых без периода нет ни в отчёте, ни в обычной выдаче. Сумма не важна:
+	// нулевая и пустая допустимы.
+	Gaps bool
 }
 
-// TransactionKey — место в порядке выдачи проводок (период, затем id).
+// TransactionsTotal — итог по всем проводкам под отборами, а не по странице.
+type TransactionsTotal struct {
+	Count   int64
+	SumDash string
+}
+
+// TransactionKey — место в порядке выдачи проводок (период, а при пропуске —
+// дата, затем id).
 type TransactionKey struct {
 	Period time.Time
 	ID     int64
@@ -222,7 +233,8 @@ type TransactionKey struct {
 // а перевод в float64 терял бы точность. У Ref с ID = 0 ячейка пустая.
 type Transaction struct {
 	ID                                      int64
-	Period                                  time.Time
+	Key                                     TransactionKey
+	Period                                  null.Time
 	Date                                    null.Time
 	NumOper, TypeOper                       null.String
 	DebetVal, CreditVal, ExRate             null.String

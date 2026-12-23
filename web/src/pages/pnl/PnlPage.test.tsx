@@ -139,6 +139,7 @@ it('двойной клик по сумме открывает её провод
   renderApp(<PnlPage />)
 
   await user.click(await screen.findByRole('button', { name: 'Раскрыть всё' }))
+  expect(row('аренда').getAllByRole('cell')[1]!.title).toMatch(/^−99,00\nДвойной клик откроет детальные данные$/)
   await user.dblClick(row('аренда').getAllByRole('cell')[1]!)
 
   const dialog = within(await screen.findByRole('dialog', { name: 'Расходы от основной деятельности → Школа → аренда' }))

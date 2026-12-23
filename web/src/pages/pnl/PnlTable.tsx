@@ -2,11 +2,11 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode }
 
 import type { PnlLine, PnlNode, PnlReport } from '@/api'
 import { formatMoney, formatMoneyShort, isZero } from '@/money'
+import type { TransactionQuery } from '@/pages/transactions/queries'
 import { Button } from '@/ui/Button'
 import { Select } from '@/ui/Select'
 
 import { periodsOfYear, periodTitle, yearChoices, type Columns } from './periods'
-import type { TransactionQuery } from './queries'
 import { TransactionsModal, type Cell } from './TransactionsModal'
 
 interface Row {
@@ -159,7 +159,7 @@ function Amount({ value, onOpen }: { value: string; onOpen: () => void }) {
   return (
     <td
       className={isZero(value) ? 'pnl-amount pnl-amount--zero' : 'pnl-amount'}
-      title={formatMoney(value)}
+      title={`${formatMoney(value)}\nДвойной клик откроет детальные данные`}
       tabIndex={-1}
       onDoubleClick={() => {
         // Двойной клик заодно выделяет число.

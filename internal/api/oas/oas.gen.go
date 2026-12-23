@@ -239,10 +239,14 @@ type Dashboard struct {
 	ClosingDays int `json:"closing_days"`
 
 	// Incomplete В этих месяцах есть неразмеченные статьи — цифры неполные.
-	Incomplete bool              `json:"incomplete"`
-	Months     []DashboardMonth  `json:"months"`
-	Series     []DashboardSeries `json:"series"`
-	Snapshot   SnapshotRef       `json:"snapshot"`
+	Incomplete bool `json:"incomplete"`
+
+	// MonthRevenue Выручка подразделений за текущий календарный месяц: строки 1.1 + 1.2 ОПиУ
+	// (доходы минус возвраты). Месяц ещё идёт, суммы неполные. Одинаково для всех ролей.
+	MonthRevenue DashboardMonthRevenue `json:"month_revenue"`
+	Months       []DashboardMonth      `json:"months"`
+	Series       []DashboardSeries     `json:"series"`
+	Snapshot     SnapshotRef           `json:"snapshot"`
 
 	// TotalMonths Сколько первых месяцев вошло в `total`: только закрытые. До закрытия
 	// января — 0, итоги тогда нулевые.
@@ -267,6 +271,25 @@ type DashboardMonth struct {
 
 	// Title Example: Ноя
 	Title string `json:"title"`
+}
+
+// DashboardMonthRevenue Выручка подразделений за текущий календарный месяц: строки 1.1 + 1.2 ОПиУ
+// (доходы минус возвраты). Месяц ещё идёт, суммы неполные. Одинаково для всех ролей.
+type DashboardMonthRevenue struct {
+	// Divisions От большей суммы к меньшей, без нулевых. Сумма бывает отрицательной:
+	// возвратов больше, чем доходов.
+	Divisions []DivisionRevenue `json:"divisions"`
+
+	// Month Example: 2026-12
+	Month string `json:"month"`
+
+	// Title Example: Дек 2026
+	Title string `json:"title"`
+
+	// Total Десятичная строка, точка, два знака.
+	//
+	// Example: -410997534.18
+	Total Money `json:"total"`
 }
 
 // DashboardSeries defines model for DashboardSeries.
@@ -319,6 +342,20 @@ type DictionaryItem struct {
 	Id       int32  `json:"id"`
 	Name     string `json:"name"`
 	SubItems []Ref  `json:"sub_items"`
+}
+
+// DivisionRevenue defines model for DivisionRevenue.
+type DivisionRevenue struct {
+	// Id Нет — подразделение не заполнено.
+	Id *int32 `json:"id,omitempty"`
+
+	// Name Пусто — подразделение не заполнено.
+	Name string `json:"name"`
+
+	// Sum Десятичная строка, точка, два знака.
+	//
+	// Example: -410997534.18
+	Sum Money `json:"sum"`
 }
 
 // Error defines model for Error.
@@ -658,11 +695,12 @@ type Transaction struct {
 	NumOper      *string `json:"num_oper,omitempty"`
 	Organization *string `json:"organization,omitempty"`
 
-	// Period Учётный период; отчёт собирается по нему, а не по date.
-	Period  openapi_types.Date `json:"period"`
-	Sender  *string            `json:"sender,omitempty"`
-	SubItem *Ref               `json:"sub_item,omitempty"`
-	SumCost *Money             `json:"sum_cost,omitempty"`
+	// Period Учётный период; отчёт собирается по нему, а не по date. Отсутствует только
+	// при отборе `gaps`.
+	Period  *openapi_types.Date `json:"period,omitempty"`
+	Sender  *string             `json:"sender,omitempty"`
+	SubItem *Ref                `json:"sub_item,omitempty"`
+	SumCost *Money              `json:"sum_cost,omitempty"`
 
 	// SumDash Сумма со знаком — по ней считается отчёт.
 	SumDash    *Money  `json:"sum_dash,omitempty"`
@@ -683,6 +721,19 @@ type TransactionPage struct {
 
 	// To Не включительно.
 	To openapi_types.Date `json:"to"`
+
+	// Total Итог по всем проводкам под отборами. Только на первой странице.
+	Total *TransactionsTotal `json:"total,omitempty"`
+}
+
+// TransactionsTotal defines model for TransactionsTotal.
+type TransactionsTotal struct {
+	Count int64 `json:"count"`
+
+	// SumDash Десятичная строка, точка, два знака.
+	//
+	// Example: -410997534.18
+	SumDash Money `json:"sum_dash"`
 }
 
 // User defines model for User.
@@ -801,6 +852,11 @@ type ListTransactionsParams struct {
 
 	// Division Id подразделений через запятую; 0 — подразделение не заполнено.
 	Division *IDs `form:"division,omitempty" json:"division,omitempty"`
+
+	// Gaps `true` — только проводки, где не заполнены дата, период или подразделение;
+	// нулевая и пустая сумма пропуском не считаются. Проводка без периода
+	// относится к месяцу по дате, а без обеих — попадает в любой период.
+	Gaps *bool `form:"gaps,omitempty" json:"gaps,omitempty"`
 
 	// Snapshot Версия среза; по умолчанию — рабочая (новейшая непустая).
 	Snapshot *int64 `form:"snapshot,omitempty" json:"snapshot,omitempty"`
@@ -1429,6 +1485,13 @@ func (siw *ServerInterfaceWrapper) ListTransactions(c fiber.Ctx) error {
 	err = runtime.BindQueryParameterWithOptions("form", false, false, "division", query, &params.Division, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter division: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "gaps" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "gaps", query, &params.Gaps, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter gaps: %w", err).Error())
 	}
 
 	// ------------- Optional query parameter "snapshot" -------------

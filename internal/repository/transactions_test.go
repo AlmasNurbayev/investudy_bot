@@ -2,6 +2,7 @@ package repository_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/guregu/null/v6"
@@ -11,7 +12,7 @@ import (
 
 // Каждая колонка листа доезжает в своё поле, пустые остаются пустыми, курс
 // не теряет знаков. Проводка без статьи видна только с NoItem, без периода —
-// никому.
+// только с Gaps.
 func TestTransactionsFields(t *testing.T) {
 	reader, store, _ := newReader(t)
 	ctx := context.Background()
@@ -62,8 +63,8 @@ func TestTransactionsFields(t *testing.T) {
 	}
 
 	r := rows[0]
-	if !r.Date.Time.Equal(full.Date.Time) || !r.Period.Equal(from) {
-		t.Errorf("даты: %s, %s", r.Date.Time, r.Period)
+	if !r.Date.Time.Equal(full.Date.Time) || !r.Period.Time.Equal(from) {
+		t.Errorf("даты: %s, %s", r.Date.Time, r.Period.Time)
 	}
 	for name, v := range map[string][2]string{
 		"num_oper": {r.NumOper.String, "n"}, "type_oper": {r.TypeOper.String, "4"},
@@ -111,5 +112,80 @@ func TestTransactionsFields(t *testing.T) {
 		if err != nil || len(rep) != c.rows {
 			t.Errorf("сводка, %s: строк %d, ждали %d: %v", name, len(rep), c.rows, err)
 		}
+	}
+}
+
+// Gaps оставляет проводки без даты, периода или подразделения. Месяц без
+// периода — по дате, без обеих — любой; по страницам ничего не теряется.
+func TestTransactionsGaps(t *testing.T) {
+	reader, store, conn := newReader(t)
+	ctx := context.Background()
+
+	tx, err := store.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	id, err := tx.BeginSnapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mar, day := date(t, "01.03.2026"), date(t, "15.03.2026")
+	in := func(name string, r model.Row) model.Row {
+		r.Sender = null.StringFrom(name)
+		return r
+	}
+	if _, err = tx.InsertRows(ctx, id, []model.Row{
+		in("полная", model.Row{Date: day, Period: mar, Division: "ВИ"}),
+		in("полная без суммы", model.Row{Date: day, Period: mar, Division: "ВИ", SumDash: null.FloatFrom(0)}),
+		in("без даты", model.Row{Period: mar, Division: "ВИ", SumDash: null.FloatFrom(5)}),
+		in("без периода", model.Row{Date: day, Division: "ВИ", SumDash: null.FloatFrom(7)}),
+		in("без подразделения, сумма 0", model.Row{Date: day, Period: mar, SumDash: null.FloatFrom(0)}),
+		in("без всего", model.Row{}),
+		in("без периода, апрель", model.Row{Date: date(t, "02.04.2026"), Division: "ВИ"}),
+		in("период апрель, дата март", model.Row{Date: day, Period: date(t, "01.04.2026")}),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	from, to := march(t)
+	scope := model.TransactionScope{NoItem: true}
+	filter := model.TransactionFilter{From: from, To: to, Gaps: true}
+
+	var got []string
+	var after *model.TransactionKey
+	for range 10 {
+		rows, err := reader.Transactions(ctx, id, scope, filter, after, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) == 0 {
+			break
+		}
+		got, after = append(got, rows[0].Sender.String), &rows[0].Key
+	}
+
+	want := []string{"без всего", "без даты", "без подразделения, сумма 0", "без периода"}
+	if !slices.Equal(got, want) {
+		t.Errorf("проводки %q, ждали %q", got, want)
+	}
+
+	total, err := reader.TransactionsTotal(ctx, id, scope, filter)
+	if err != nil || total != (model.TransactionsTotal{Count: 4, SumDash: "12.00"}) {
+		t.Errorf("итог %+v: %v", total, err)
+	}
+
+	// Отбор не расширяет границу: у руководителя — только его подразделение.
+	head := model.TransactionScope{NoItem: true}
+	if err = conn.QueryRow(ctx, `SELECT id FROM divisions WHERE name = 'ВИ'`).Scan(&head.DivisionID); err != nil {
+		t.Fatal(err)
+	}
+	if total, err = reader.TransactionsTotal(ctx, id, head, filter); err != nil || total.Count != 2 {
+		t.Errorf("руководитель: %+v: %v", total, err)
 	}
 }

@@ -69,6 +69,13 @@ html:has(.ui-modal-overlay) * {
   color: #fff;
 }
 
+/* Включённый переключатель. */
+.ui-button[data-selected] {
+  border-color: var(--inv-color-primary);
+  background: color-mix(in srgb, var(--inv-color-primary) 12%, var(--inv-color-surface));
+  color: var(--inv-color-primary);
+}
+
 .ui-button[data-pressed] {
   filter: brightness(0.92);
 }
@@ -432,6 +439,40 @@ html:has(.ui-modal-overlay) * {
 .ui-listbox__item[data-selected] {
   color: var(--inv-color-primary);
   font-weight: 500;
+}
+
+/* Список с галочками и поиском над ним. */
+.ui-listbox__item--check {
+  display: flex;
+  align-items: center;
+  gap: var(--inv-space-sm);
+}
+
+.ui-listbox__check {
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--inv-color-border);
+  border-radius: var(--inv-radius-sm);
+}
+
+[data-selected] > .ui-listbox__check {
+  border-color: var(--inv-color-primary);
+  background: var(--inv-color-primary);
+  box-shadow: inset 0 0 0 3px var(--inv-color-surface);
+}
+
+.ui-search {
+  display: block;
+  padding: var(--inv-space-sm) var(--inv-space-sm) 0;
+}
+
+.ui-select__value {
+  overflow: hidden;
+  max-width: 220px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* --- Окна --- */

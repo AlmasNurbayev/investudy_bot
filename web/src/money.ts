@@ -35,6 +35,18 @@ export function growth(current: string, previous: string): string | null {
   return `${percent > 0n ? '+' : percent < 0n ? '−' : ''}${percent < 0n ? -percent : percent}${GROUP}%`
 }
 
+/** Доли сумм в их общем итоге: «66,2 %». Убыток доли не имеет — null, и в итог не входит. */
+export function shares(values: readonly string[]): (string | null)[] {
+  const parts = values.map(cents)
+  const whole = parts.reduce((sum, v) => (v > 0n ? sum + v : sum), 0n)
+  return parts.map((v) => {
+    if (v <= 0n) return null
+    // Десятые доли процента, половина — вверх.
+    const tenths = (v * 2000n + whole) / (whole * 2n)
+    return `${tenths / 10n},${tenths % 10n}${GROUP}%`
+  })
+}
+
 /** Сумма в тиынах: в API у денег ровно два знака после точки. */
 function cents(value: string): bigint {
   const [whole = '0', frac = ''] = value.split('.')

@@ -104,8 +104,9 @@ export interface paths {
         /**
          * Выручка и прибыль компании помесячно за три последних года
          * @description Текущий год — по текущий месяц, два прошлых — целиком; пока не закрыт
-         *     прошлый декабрь — прошлый год и два года до него. По всей
-         *     компании — одинаково для всех ролей, руководителю отдела тоже.
+         *     прошлый декабрь — прошлый год и два года до него. Отдельно — выручка
+         *     подразделений за текущий месяц. По всей компании — одинаково для всех ролей,
+         *     руководителю отдела тоже.
          *     Считает тот же движок, что `/api/pnl`.
          */
         get: operations["getDashboard"];
@@ -136,7 +137,8 @@ export interface paths {
          *     помнит версию среза и период, поэтому загрузка новых данных посреди
          *     обхода страниц не путает; остальные отборы повторяются без изменений.
          *
-         *     Проводки без учётного периода сюда не попадают, как и в отчёт.
+         *     Проводки без учётного периода сюда не попадают, как и в отчёт; найти их можно
+         *     отбором `gaps`.
          */
         get: operations["listTransactions"];
         put?: never;
@@ -456,8 +458,35 @@ export interface components {
              */
             closing_days: number;
             series: components["schemas"]["DashboardSeries"][];
+            month_revenue: components["schemas"]["DashboardMonthRevenue"];
             /** @description В этих месяцах есть неразмеченные статьи — цифры неполные. */
             incomplete: boolean;
+        };
+        /**
+         * @description Выручка подразделений за текущий календарный месяц: строки 1.1 + 1.2 ОПиУ
+         *     (доходы минус возвраты). Месяц ещё идёт, суммы неполные. Одинаково для всех ролей.
+         */
+        DashboardMonthRevenue: {
+            /** @example 2026-12 */
+            month: string;
+            /** @example Дек 2026 */
+            title: string;
+            total: components["schemas"]["Money"];
+            /**
+             * @description От большей суммы к меньшей, без нулевых. Сумма бывает отрицательной:
+             *     возвратов больше, чем доходов.
+             */
+            divisions: components["schemas"]["DivisionRevenue"][];
+        };
+        DivisionRevenue: {
+            /**
+             * Format: int32
+             * @description Нет — подразделение не заполнено.
+             */
+            id?: number;
+            /** @description Пусто — подразделение не заполнено. */
+            name: string;
+            sum: components["schemas"]["Money"];
         };
         DashboardYear: {
             /** @example 2026 */
@@ -512,9 +541,10 @@ export interface components {
             id: number;
             /**
              * Format: date
-             * @description Учётный период; отчёт собирается по нему, а не по date.
+             * @description Учётный период; отчёт собирается по нему, а не по date. Отсутствует только
+             *     при отборе `gaps`.
              */
-            period: string;
+            period?: string | null;
             /** Format: date */
             date?: string | null;
             num_oper?: string | null;
@@ -542,6 +572,11 @@ export interface components {
             sum_cost?: components["schemas"]["Money"] | null;
             sum_return?: components["schemas"]["Money"] | null;
         };
+        TransactionsTotal: {
+            /** Format: int64 */
+            count: number;
+            sum_dash: components["schemas"]["Money"];
+        };
         TransactionPage: {
             snapshot: components["schemas"]["SnapshotRef"];
             /** Format: date */
@@ -552,6 +587,8 @@ export interface components {
              */
             to: string;
             items: components["schemas"]["Transaction"][];
+            /** @description Итог по всем проводкам под отборами. Только на первой странице. */
+            total?: components["schemas"]["TransactionsTotal"];
             /** @description Нет — страница последняя. */
             next_cursor?: string | null;
         };
@@ -1063,6 +1100,12 @@ export interface operations {
                 sub_item?: components["schemas"]["IDs"];
                 /** @description Id подразделений через запятую; 0 — подразделение не заполнено. */
                 division?: components["schemas"]["IDs"];
+                /**
+                 * @description `true` — только проводки, где не заполнены дата, период или подразделение;
+                 *     нулевая и пустая сумма пропуском не считаются. Проводка без периода
+                 *     относится к месяцу по дате, а без обеих — попадает в любой период.
+                 */
+                gaps?: boolean;
                 /** @description Версия среза; по умолчанию — рабочая (новейшая непустая). */
                 snapshot?: number;
                 /** @description Строк на странице, от 1 до 1000. */

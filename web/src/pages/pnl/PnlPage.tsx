@@ -1,16 +1,17 @@
 import { useSearchParams } from 'wouter'
 
-import type { Grain, PnlReport, SnapshotList } from '@/api'
+import type { Grain, PnlReport } from '@/api'
 import { formatDateTime, today as todayInAlmaty } from '@/format'
+import { SnapshotSelect } from '@/pages/SnapshotSelect'
 import { StaleAlert } from '@/pages/StaleAlert'
 import { Button, Loading } from '@/ui/Button'
 import { Alert, Card, ErrorAlert } from '@/ui/Card'
 import { Segmented } from '@/ui/Segmented'
-import { Select, type Option } from '@/ui/Select'
+import { Select } from '@/ui/Select'
 
 import { lastPeriods, parseColumns, resize, yearChoices, yearOf, type Columns } from './periods'
 import { PnlTable } from './PnlTable'
-import { usePnl, useSnapshots } from './queries'
+import { usePnl } from './queries'
 
 const grains: { value: Grain; label: string }[] = [
   { value: 'month', label: 'Месяц' },
@@ -20,9 +21,6 @@ const grains: { value: Grain; label: string }[] = [
 
 /** Сколько кварталов и лет показать сразу; для месяцев число задаёт сервер. */
 const defaultCount = { quarter: 4, year: 3 }
-
-/** Последний срез: в адресе его нет, поэтому ссылка всегда открывает свежие данные. */
-const latest = 'latest'
 
 /** Всё состояние отчёта — в адресе страницы: его можно переслать ссылкой, «Назад» отменяет выбор. */
 export default function PnlPage() {
@@ -34,7 +32,6 @@ export default function PnlPage() {
   const snapshot = Number(params.get('snapshot')) || undefined
 
   const report = usePnl({ grain, cols, snapshot })
-  const snapshots = useSnapshots()
 
   // Колонки из адреса, а если их нет — те, что выбрал сервер.
   const columns = parseColumns(cols.length > 0 ? cols : (report.data?.columns.map((c) => c.key) ?? []))
@@ -61,11 +58,10 @@ export default function PnlPage() {
       <div className="ui-toolbar">
         <Segmented label="Длина периода" value={grain} onChange={setGrain} options={grains} />
         {columns && report.data && <ColumnControls columns={columns} max={report.data.max_columns} today={today} onChange={setKeys} />}
-        <Select
-          label="Данные"
-          value={snapshot ? String(snapshot) : latest}
-          onChange={(v) => update({ snapshot: v === latest ? null : v })}
-          options={snapshotOptions(snapshots.data, snapshot, report.isPlaceholderData ? undefined : report.data)}
+        <SnapshotSelect
+          value={snapshot}
+          shown={report.isPlaceholderData ? undefined : report.data?.snapshot}
+          onChange={(id) => update({ snapshot: id ? String(id) : null })}
         />
       </div>
 
@@ -117,20 +113,6 @@ function ColumnControls({ columns, max, today, onChange }: {
       />
     </>
   )
-}
-
-function snapshotOptions(list: SnapshotList | undefined, chosen: number | undefined, report: PnlReport | undefined): Option[] {
-  const options: Option[] = (list?.items ?? []).map((s) => ({
-    value: String(s.id),
-    label: `${formatDateTime(s.taken_at)}${s.row_count === 0 ? ' — пустая загрузка' : ''}`,
-    disabled: s.row_count === 0,
-  }))
-  // Срез из ссылки может быть старше списка, который отдаёт сервер.
-  if (chosen && !options.some((o) => o.value === String(chosen))) {
-    const taken = report?.snapshot.id === chosen ? formatDateTime(report.snapshot.taken_at) : `Загрузка № ${chosen}`
-    options.push({ value: String(chosen), label: taken })
-  }
-  return [{ value: latest, label: 'Последние' }, ...options]
 }
 
 function Notices({ report }: { report: PnlReport }) {

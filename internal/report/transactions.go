@@ -35,6 +35,8 @@ type Transactions struct {
 	Stale    bool
 	From, To time.Time
 	Rows     []model.Transaction
+	// Total — итог по отборам; только на первой странице, дальше он тот же.
+	Total *model.TransactionsTotal
 	// NextCursor — "" на последней странице.
 	NextCursor string
 }
@@ -110,9 +112,18 @@ func (s *Service) Transactions(
 
 	out := Transactions{Snapshot: current, Stale: stale, From: q.Filter.From, To: q.Filter.To, Rows: rows}
 
+	if after == nil {
+		total, err := s.reader.TransactionsTotal(ctx, current.ID, scope, q.Filter)
+		if err != nil {
+			return Transactions{}, err
+		}
+
+		out.Total = &total
+	}
+
 	if len(rows) > q.Limit {
 		out.Rows = rows[:q.Limit]
-		last := out.Rows[q.Limit-1]
+		last := out.Rows[q.Limit-1].Key
 
 		out.NextCursor, err = cursor{
 			Snapshot: current.ID, From: out.From, To: out.To, Period: last.Period, ID: last.ID,

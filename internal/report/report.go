@@ -43,6 +43,7 @@ type Reader interface {
 	PnlFacts(ctx context.Context, snapshotID int64, cols []period.Range, divisionID int32) ([]pnl.Fact, error)
 	Items(ctx context.Context) ([]pnl.Ref, error)
 	Transactions(ctx context.Context, snapshotID int64, scope model.TransactionScope, f model.TransactionFilter, after *model.TransactionKey, limit int) ([]model.Transaction, error)
+	TransactionsTotal(ctx context.Context, snapshotID int64, scope model.TransactionScope, f model.TransactionFilter) (model.TransactionsTotal, error)
 	Analytics(ctx context.Context, snapshotID int64, scope model.TransactionScope) ([]model.Analytics, error)
 }
 

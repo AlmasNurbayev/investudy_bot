@@ -36,6 +36,7 @@ func (h *Handler) ListTransactions(ctx context.Context, req oas.ListTransactions
 		SnapshotID: deref(p.Snapshot),
 		Filter: model.TransactionFilter{
 			ItemIDs: deref(p.Item), SubItemIDs: deref(p.SubItem), DivisionIDs: deref(p.Division),
+			Gaps: deref(p.Gaps),
 		},
 		Line:   deref(p.Line),
 		Cursor: deref(p.Cursor),
@@ -77,6 +78,9 @@ func (h *Handler) ListTransactions(ctx context.Context, req oas.ListTransactions
 	}
 	for i, t := range res.Rows {
 		out.Items[i] = transactionDTO(t)
+	}
+	if res.Total != nil {
+		out.Total = &oas.TransactionsTotal{Count: res.Total.Count, SumDash: res.Total.SumDash}
 	}
 	if res.NextCursor != "" {
 		out.NextCursor = &res.NextCursor
@@ -130,7 +134,7 @@ func snapshotRef(s model.Snapshot, stale bool) oas.SnapshotRef {
 
 func transactionDTO(t model.Transaction) oas.Transaction {
 	return oas.Transaction{
-		Id: t.ID, Period: openapi_types.Date{Time: t.Period}, Date: datePtr(t.Date),
+		Id: t.ID, Period: datePtr(t.Period), Date: datePtr(t.Date),
 		NumOper: t.NumOper.Ptr(), TypeOper: t.TypeOper.Ptr(),
 		DebetVal: t.DebetVal.Ptr(), CreditVal: t.CreditVal.Ptr(), ExRate: t.ExRate.Ptr(),
 		Debet: t.Debet.Ptr(), Credit: t.Credit.Ptr(),

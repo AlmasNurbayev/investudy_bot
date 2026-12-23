@@ -16,6 +16,26 @@ const scopeWhere = `
 	AND (d.item_id = ANY ($2::int[]) OR ($3::bool AND d.item_id IS NULL))
 	AND ($4::int = 0 OR d.division_id = $4)`
 
+// filterWhere — граница доступа и отборы читателя: $5, $6 — период, $7–$9 —
+// статьи, подстатьи, подразделения. Одна на проводки и их сумму.
+func filterWhere(gaps bool) string {
+	if !gaps {
+		return listsWhere + ` AND d.period >= $5 AND d.period < $6`
+	}
+
+	// Без периода месяц берётся по дате; нет и её — проводка видна при любом
+	// периоде: иначе её не нашёл бы никто.
+	return listsWhere + `
+		AND (d.date IS NULL OR d.period IS NULL OR d.division_id IS NULL)
+		AND (coalesce(d.period, d.date) IS NULL
+		     OR (coalesce(d.period, d.date) >= $5 AND coalesce(d.period, d.date) < $6))`
+}
+
+const listsWhere = scopeWhere + `
+	AND (cardinality($7::int[]) = 0 OR coalesce(d.item_id, 0)     = ANY ($7))
+	AND (cardinality($8::int[]) = 0 OR coalesce(d.sub_item_id, 0) = ANY ($8))
+	AND (cardinality($9::int[]) = 0 OR coalesce(d.division_id, 0) = ANY ($9))`
+
 // Items — справочник статей целиком. Какие из них видны, решает
 // pnl.Structure.VisibleItems: имена сравнивает Go, а не локаль Postgres.
 func (r *Reader) Items(ctx context.Context) ([]pnl.Ref, error) {
@@ -45,13 +65,24 @@ func (r *Reader) Items(ctx context.Context) ([]pnl.Ref, error) {
 //
 // Страницы — по ключу (period, id), а не OFFSET: порядок полный, поэтому
 // строка не пропадёт и не повторится, а диапазон period ложится на
-// data_snapshot_period_idx.
+// data_snapshot_period_idx. При f.Gaps периода может не быть, и в ключе вместо
+// него дата, а без неё — нулевая time.Time: такие строки идут первыми.
 func (r *Reader) Transactions(
 	ctx context.Context, snapshotID int64, scope model.TransactionScope,
 	f model.TransactionFilter, after *model.TransactionKey, limit int,
 ) ([]model.Transaction, error) {
-	const query = `
-		SELECT d.id, d.period, d.date, d.num_oper, d.type_oper,
+	// Начало выдачи — ключ (From, 0): id из BIGSERIAL больше нуля, поэтому
+	// отдельного запроса «без курсора» не нужно.
+	keyExpr, key := "d.period", model.TransactionKey{Period: f.From}
+	if f.Gaps {
+		keyExpr, key = "coalesce(d.period, d.date, DATE '0001-01-01')", model.TransactionKey{}
+	}
+	if after != nil {
+		key = *after
+	}
+
+	query := `
+		SELECT d.id, ` + keyExpr + `, d.period, d.date, d.num_oper, d.type_oper,
 		       d.debet_val::text, d.credit_val::text, d.ex_rate::text, d.debet::text, d.credit::text,
 		       d.sender, d.description, d.bank, d.organization,
 		       coalesce(d.division_id, 0), coalesce(dv.name, ''),
@@ -67,21 +98,10 @@ func (r *Reader) Transactions(
 		LEFT JOIN sub_items si ON si.id = d.sub_item_id
 		LEFT JOIN fin_types ft ON ft.id = d.fin_type_id
 		LEFT JOIN vids      v  ON v.id  = d.vid_id
-		WHERE ` + scopeWhere + `
-		  AND d.period >= $5 AND d.period < $6
-		  AND (cardinality($7::int[]) = 0 OR coalesce(d.item_id, 0)     = ANY ($7))
-		  AND (cardinality($8::int[]) = 0 OR coalesce(d.sub_item_id, 0) = ANY ($8))
-		  AND (cardinality($9::int[]) = 0 OR coalesce(d.division_id, 0) = ANY ($9))
-		  AND (d.period, d.id) > ($10::date, $11::bigint)
-		ORDER BY d.period, d.id
+		WHERE ` + filterWhere(f.Gaps) + `
+		  AND (` + keyExpr + `, d.id) > ($10::date, $11::bigint)
+		ORDER BY ` + keyExpr + `, d.id
 		LIMIT $12`
-
-	// Начало выдачи — ключ (From, 0): id из BIGSERIAL больше нуля, поэтому
-	// отдельного запроса «без курсора» не нужно.
-	key := model.TransactionKey{Period: f.From}
-	if after != nil {
-		key = *after
-	}
 
 	rows, err := r.db.Query(ctx, query,
 		snapshotID, ids(scope.ItemIDs), scope.NoItem, scope.DivisionID,
@@ -96,7 +116,7 @@ func (r *Reader) Transactions(
 	for rows.Next() {
 		var t model.Transaction
 		if err = rows.Scan(
-			&t.ID, &t.Period, &t.Date, &t.NumOper, &t.TypeOper,
+			&t.ID, &t.Key.Period, &t.Period, &t.Date, &t.NumOper, &t.TypeOper,
 			&t.DebetVal, &t.CreditVal, &t.ExRate, &t.Debet, &t.Credit,
 			&t.Sender, &t.Description, &t.Bank, &t.Organization,
 			&t.Division.ID, &t.Division.Name, &t.Item.ID, &t.Item.Name, &t.SubItem.ID, &t.SubItem.Name,
@@ -107,6 +127,7 @@ func (r *Reader) Transactions(
 			return nil, fmt.Errorf("scan transaction: %w", err)
 		}
 
+		t.Key.ID = t.ID
 		out = append(out, t)
 	}
 	if err = rows.Err(); err != nil {
@@ -116,11 +137,31 @@ func (r *Reader) Transactions(
 	return out, nil
 }
 
+// TransactionsTotal — сколько проводок под отборами и на какую сумму.
+func (r *Reader) TransactionsTotal(
+	ctx context.Context, snapshotID int64, scope model.TransactionScope, f model.TransactionFilter,
+) (model.TransactionsTotal, error) {
+	query := `
+		SELECT count(*), coalesce(sum(d.sum_dash), 0)::numeric(17,2)::text
+		FROM data d
+		WHERE ` + filterWhere(f.Gaps)
+
+	var out model.TransactionsTotal
+	if err := r.db.QueryRow(ctx, query,
+		snapshotID, ids(scope.ItemIDs), scope.NoItem, scope.DivisionID,
+		f.From, f.To, ids(f.ItemIDs), ids(f.SubItemIDs), ids(f.DivisionIDs),
+	).Scan(&out.Count, &out.SumDash); err != nil {
+		return model.TransactionsTotal{}, fmt.Errorf("total of snapshot %d: %w", snapshotID, err)
+	}
+
+	return out, nil
+}
+
 // Analytics — сочетания «статья / подстатья / подразделение» из видимых
 // проводок среза. Из data, а не из sub_items.item_id: то поле справочное, и
 // подстатья встречается под несколькими статьями.
 //
-// Проводки без периода отсеяны: в выдаче Transactions их нет.
+// Проводки без периода отсеяны: в обычной выдаче Transactions их нет.
 func (r *Reader) Analytics(
 	ctx context.Context, snapshotID int64, scope model.TransactionScope,
 ) ([]model.Analytics, error) {

@@ -308,24 +308,74 @@ code {
   font-weight: 400;
 }
 
-/* Проводки ячейки: шапка окна и таблицы видны, прокручиваются строки. */
 .pnl-cell-summary {
   margin-top: 0;
 }
 
-.pnl-transactions {
-  max-height: 60vh;
+/* Таблица проводок — на странице и в окне ячейки: шапка видна, прокручиваются строки. */
+.tx-table {
+  max-height: 70vh;
   margin-bottom: var(--inv-space-md);
 }
 
-.pnl-transactions .ui-table {
+.ui-dialog .tx-table {
+  max-height: 60vh;
+}
+
+.tx-table[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.tx-table .ui-table {
   border-collapse: separate;
   border-spacing: 0;
 }
 
-.pnl-transactions th {
+.tx-table th {
   position: sticky;
   top: 0;
+}
+
+/* Назначение платежа — самый длинный текст: в узкой колонке строка таблицы вытягивается впятеро. */
+.tx-table .tx-wide {
+  min-width: 280px;
+}
+
+/* «Только кривые данные»: красная кайма всегда, включённая кнопка ещё и подкрашена. */
+.ui-button.tx-gaps-toggle {
+  border-color: var(--inv-color-danger);
+}
+
+.ui-button.tx-gaps-toggle[data-selected] {
+  background: color-mix(in srgb, var(--inv-color-danger) 10%, var(--inv-color-surface));
+  color: var(--inv-color-danger);
+}
+
+/* Пропуск — то, ради чего включён отбор: виден среди заполненных ячеек. */
+.tx-gap {
+  color: var(--inv-color-warning);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tx-columns {
+  box-sizing: border-box;
+  width: min(560px, 92vw);
+  max-height: inherit;
+  overflow: auto;
+  padding: var(--inv-space-md);
+  outline: none;
+}
+
+.tx-columns__title {
+  margin: 0 0 var(--inv-space-md);
+  font-size: inherit;
+}
+
+.tx-columns .ui-checkboxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  margin-bottom: var(--inv-space-md);
 }
 
 .pnl-nowrap {
@@ -352,6 +402,14 @@ code {
   --dash-year-1: #8a94a6;
   --dash-year-2: #9c5a1a;
   --dash-year-open: color-mix(in srgb, var(--dash-year-0) 45%, var(--inv-color-surface));
+  /* Подразделения на круговой диаграмме; 6 — всем, кому цвета не хватило. */
+  --dash-division-0: #2a78d6;
+  --dash-division-1: #1baf7a;
+  --dash-division-2: #eda100;
+  --dash-division-3: #008300;
+  --dash-division-4: #4a3aa7;
+  --dash-division-5: #e34948;
+  --dash-division-6: var(--dash-year-1);
 
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -422,6 +480,88 @@ code {
 
 .dash-key--open::before {
   background: var(--dash-year-open);
+}
+
+.dash-key--division-0::before {
+  background: var(--dash-division-0);
+}
+
+.dash-key--division-1::before {
+  background: var(--dash-division-1);
+}
+
+.dash-key--division-2::before {
+  background: var(--dash-division-2);
+}
+
+.dash-key--division-3::before {
+  background: var(--dash-division-3);
+}
+
+.dash-key--division-4::before {
+  background: var(--dash-division-4);
+}
+
+.dash-key--division-5::before {
+  background: var(--dash-division-5);
+}
+
+.dash-key--division-6::before {
+  background: var(--dash-division-6);
+}
+
+/* Круг и таблица рядом; на узком экране — друг под другом. */
+.dash-divisions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-md) var(--inv-space-lg);
+}
+
+.dash-pie {
+  flex: 0 1 400px;
+  height: 260px;
+}
+
+@media (max-width: 600px) {
+  /* Круг меньше, чтобы метки по бокам остались внутри карточки. */
+  .dash-pie {
+    height: 210px;
+  }
+}
+
+.dash-pie svg {
+  overflow: visible;
+}
+
+.dash-pie__label {
+  fill: var(--inv-color-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-pie__share {
+  font-weight: 600;
+}
+
+.dash-divisions__table {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.dash-divisions tbody th,
+.dash-divisions tfoot :is(th, td) {
+  background: none;
+  white-space: normal;
+}
+
+.dash-divisions tbody th {
+  font-weight: 400;
+}
+
+.dash-divisions tfoot :is(th, td) {
+  border-bottom: 0;
+  font-weight: 600;
 }
 
 .dash-readout {

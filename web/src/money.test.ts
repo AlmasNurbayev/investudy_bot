@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 
-import { formatMoney, formatMoneyShort, growth, isZero } from './money'
+import { formatMoney, formatMoneyShort, growth, isZero, shares } from './money'
 
 const plain = (s: string) => s.replaceAll('\u00a0', ' ')
 
@@ -28,4 +28,12 @@ it('рост к прошлому году', () => {
   expect(growth('5.00', '0.00')).toBeNull()
   expect(growth('-5.00', '10.00')).toBeNull()
   expect(growth('5.00', '-10.00')).toBeNull()
+})
+
+it('доли: десятые процента, убыток и ноль — без доли', () => {
+  const parts = (v: string[]) => shares(v).map((s) => s && plain(s))
+  expect(parts(['200.00', '100.00'])).toEqual(['66,7 %', '33,3 %'])
+  expect(parts(['50.00', '-10.00', '0.00'])).toEqual(['100,0 %', null, null])
+  expect(parts(['-1.00'])).toEqual([null])
+  expect(parts([])).toEqual([])
 })

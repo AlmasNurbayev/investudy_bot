@@ -1,11 +1,10 @@
-import type { Transaction } from '@/api'
-import { formatDay } from '@/format'
 import { formatMoney } from '@/money'
+import { DEFAULT_COLUMNS } from '@/pages/transactions/columns'
+import { useTransactions, type TransactionQuery } from '@/pages/transactions/queries'
+import { TransactionsTable } from '@/pages/transactions/TransactionsTable'
 import { Button, Loading } from '@/ui/Button'
 import { ErrorAlert } from '@/ui/Card'
 import { Modal } from '@/ui/overlays'
-
-import { useTransactions, type TransactionQuery } from './queries'
 
 /** Одна сумма отчёта: что это за ячейка и каким отбором получить её проводки. */
 export interface Cell {
@@ -13,6 +12,7 @@ export interface Cell {
   path: string[]
   period: string
   amount: string
+  /** Период и срез — показанного отчёта: проводки обязаны сойтись с ячейкой и после новой загрузки. */
   query: TransactionQuery
 }
 
@@ -25,11 +25,11 @@ export function TransactionsModal({ cell, onClose }: { cell: Cell; onClose: () =
     <Modal title={cell.path.join(' → ')} onClose={onClose} wide>
       <p className="pnl-cell-summary">
         {cell.period}: <strong>{formatMoney(cell.amount)}</strong>
-        {data && <span className="ui-muted"> · {hasNextPage ? `показаны первые ${rows.length} проводок` : `проводок: ${rows.length}`}</span>}
+        {data && <span className="ui-muted"> · проводок: {(data.pages[0]?.total?.count ?? rows.length).toLocaleString('ru-RU')}{hasNextPage && `, показаны первые ${rows.length}`}</span>}
       </p>
       {isPending && <Loading />}
       {data && rows.length === 0 && <p className="ui-table__empty">Проводок за этот период нет</p>}
-      {rows.length > 0 && <TransactionsTable rows={rows} query={cell.query} />}
+      {rows.length > 0 && <TransactionsTable rows={rows} columns={columnsFor(cell.query)} />}
       {error && <ErrorAlert error={error} />}
       <div className="ui-actions">
         {hasNextPage && (
@@ -45,43 +45,7 @@ export function TransactionsModal({ cell, onClose }: { cell: Cell; onClose: () =
   )
 }
 
-function TransactionsTable({ rows, query }: { rows: Transaction[]; query: TransactionQuery }) {
-  // Разрез, по которому раскрыта ячейка, одинаков у всех строк и уже стоит в заголовке окна.
-  const showDivision = query.division === undefined
-  const showSubItem = query.sub_item === undefined
-
-  return (
-    <div className="ui-table-wrap pnl-transactions">
-      <table className="ui-table">
-        <thead>
-          <tr>
-            <th>Дата</th>
-            <th className="pnl-amount">Сумма</th>
-            {showDivision && <th>Подразделение</th>}
-            <th>Статья</th>
-            {showSubItem && <th>Подстатья</th>}
-            <th>Контрагент</th>
-            <th>Назначение платежа</th>
-            <th>Комментарий</th>
-            <th>Банк, организация</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((t) => (
-            <tr key={t.id}>
-              <td className="pnl-nowrap">{t.date ? formatDay(t.date) : '—'}</td>
-              <td className="pnl-amount">{formatMoney(t.sum_dash ?? '')}</td>
-              {showDivision && <td>{t.division?.name ?? '—'}</td>}
-              <td>{t.item?.name ?? '—'}</td>
-              {showSubItem && <td>{t.sub_item?.name ?? '—'}</td>}
-              <td className="pnl-text">{t.sender}</td>
-              <td className="pnl-text">{t.description}</td>
-              <td className="pnl-text">{[t.comment1, t.comment2].filter(Boolean).join('; ')}</td>
-              <td>{[t.bank, t.organization].filter(Boolean).join(', ')}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
+/** Разрез, по которому раскрыта ячейка, одинаков у всех строк и уже стоит в заголовке окна. */
+function columnsFor({ division, sub_item }: TransactionQuery): string[] {
+  return [...DEFAULT_COLUMNS, 'comment1'].filter((id) => !(id === 'division' && division) && !(id === 'sub_item' && sub_item))
 }

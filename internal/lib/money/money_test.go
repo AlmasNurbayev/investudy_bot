@@ -125,3 +125,24 @@ func TestAdd(t *testing.T) {
 		t.Errorf("Add(NULL, 1) = %q, want %q", got, "1.00")
 	}
 }
+
+func TestCmp(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want int
+	}{
+		{"1000", "999.99", 1}, {"-5", "3", -1}, {"0.10", "0.1", 0}, {"-0.01", "0", -1},
+	} {
+		a, b := num(t, c.a), num(t, c.b)
+		if got := Cmp(a, b); got != c.want {
+			t.Errorf("Cmp(%s, %s) = %d, ждали %d", c.a, c.b, got, c.want)
+		}
+		if Decimal(b) != Decimal(num(t, c.b)) {
+			t.Errorf("Cmp испортил аргумент: %s", Decimal(b))
+		}
+	}
+
+	if Cmp(pgtype.Numeric{}, num(t, "0")) != 0 {
+		t.Error("NULL — не ноль")
+	}
+}

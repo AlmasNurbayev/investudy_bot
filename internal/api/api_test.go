@@ -958,6 +958,15 @@ func TestDashboardSameForAllRoles(t *testing.T) {
 		}
 	}
 
+	// Диаграмма — за календарный месяц; в начале января данные теста в декабре.
+	r := d.MonthRevenue
+	if year == now.Year() && (r.Total != "1700.00" || len(r.Divisions) != 2 || r.Divisions[0].Sum != "1000.00" || r.Divisions[1].Name != "ВИ") {
+		t.Errorf("выручка подразделений: %+v", r)
+	}
+	if r.Month != now.Format("2006-01") {
+		t.Errorf("месяц диаграммы %s", r.Month)
+	}
+
 	// Прошлый декабрь не закрыт (срок заведомо длиннее года) — весь прошлый год.
 	e.setSetting("periods", `{"closing_days": 400}`)
 	if d = get(cfo); len(d.Series[0].Years[2].Values) != 12 || d.Years[2].Year != now.Year()-1 || d.ClosingDays != 400 {
@@ -1012,7 +1021,8 @@ func TestTransactionsExplainPnl(t *testing.T) {
 			t.Helper()
 
 			sum := new(big.Rat)
-			for _, tx := range e.transactions(cookie, march+filter).Items {
+			page := e.transactions(cookie, march+filter)
+			for _, tx := range page.Items {
 				v, ok := new(big.Rat).SetString(*tx.SumDash)
 				if !ok {
 					t.Fatalf("сумма %q", *tx.SumDash)
@@ -1022,6 +1032,9 @@ func TestTransactionsExplainPnl(t *testing.T) {
 
 			if got := sum.FloatString(2); got != want {
 				t.Errorf("%s, отбор %s: проводок на %s, в отчёте %s", login, filter, got, want)
+			}
+			if page.Total == nil || page.Total.SumDash != want || page.Total.Count != int64(len(page.Items)) {
+				t.Errorf("%s, отбор %s: итог %+v, ждали %d на %s", login, filter, page.Total, len(page.Items), want)
 			}
 			checked++
 		}
@@ -1183,6 +1196,10 @@ func TestTransactionsPaging(t *testing.T) {
 
 		if p.Snapshot.Id != whole.Snapshot.Id {
 			t.Fatalf("страница %d из среза %d, обход начат по %d", page, p.Snapshot.Id, whole.Snapshot.Id)
+		}
+		// Итог — по всему отбору, а не по странице, и только на первой.
+		if (page == 0) != (p.Total != nil) || (page == 0 && *p.Total != *whole.Total) {
+			t.Errorf("страница %d: итог %+v", page, p.Total)
 		}
 		if p.NextCursor == nil {
 			break

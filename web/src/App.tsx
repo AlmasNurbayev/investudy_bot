@@ -12,6 +12,7 @@ import { Result } from '@/ui/Card'
 
 // Разделы грузятся лениво: у каждого свой файл, страница входа за них не платит.
 const PnlPage = lazy(() => import('@/pages/pnl/PnlPage'))
+const TransactionsPage = lazy(() => import('@/pages/transactions/TransactionsPage'))
 const UsersPage = lazy(() => import('@/pages/users/UsersPage'))
 const TokensPage = lazy(() => import('@/pages/tokens/TokensPage'))
 const StructurePage = lazy(() => import('@/pages/structure/StructurePage'))
@@ -37,6 +38,11 @@ export function App() {
               <HomePage me={me.data} />
             </Route>
             {me.data.has_report && <Route path="/pnl" component={PnlPage} />}
+            {me.data.has_report && (
+              <Route path="/transactions">
+                <TransactionsPage me={me.data} />
+              </Route>
+            )}
             {/* Скрыть раздел — удобство, а не защита: права проверяет API по /api/admin/. */}
             {me.data.is_admin && (
               <Route path="/admin/users">

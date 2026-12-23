@@ -14,7 +14,6 @@ export type Token = Schemas['Token']
 export type TokenCreate = Schemas['TokenCreate']
 export type TokenIssued = Schemas['TokenIssued']
 export type Grain = Schemas['Grain']
-export type SnapshotList = Schemas['SnapshotList']
 export type PnlReport = Schemas['PnlReport']
 export type PnlLine = Schemas['PnlLine']
 export type PnlNode = Schemas['PnlNode']
@@ -29,6 +28,7 @@ export type PnlLineChange = Schemas['PnlLineChange']
 export type Settings = Schemas['Settings']
 export type SettingsPatch = Schemas['SettingsPatch']
 export type Transaction = Schemas['Transaction']
+export type Dictionaries = Schemas['Dictionaries']
 
 export const api = createClient<paths>({
   // Абсолютный адрес того же origin: Request вне браузера (тесты) не принимает относительный.

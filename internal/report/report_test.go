@@ -124,6 +124,12 @@ func (r *readerStub) Transactions(
 	return r.txs[:min(limit, len(r.txs))], nil
 }
 
+func (r *readerStub) TransactionsTotal(
+	context.Context, int64, model.TransactionScope, model.TransactionFilter,
+) (model.TransactionsTotal, error) {
+	return model.TransactionsTotal{}, nil
+}
+
 func (r *readerStub) Analytics(context.Context, int64, model.TransactionScope) ([]model.Analytics, error) {
 	return nil, nil
 }
@@ -320,7 +326,7 @@ func TestTransactionsCursorKeepsSnapshotAndPeriod(t *testing.T) {
 	month := time.Date(2026, time.September, 1, 0, 0, 0, 0, time.UTC)
 	reader := &readerStub{
 		snapshots: []model.Snapshot{snap(1, 10)},
-		txs:       []model.Transaction{{ID: 5, Period: month}, {ID: 6, Period: month}},
+		txs:       []model.Transaction{{Key: model.TransactionKey{Period: month, ID: 5}}, {Key: model.TransactionKey{Period: month, ID: 6}}},
 	}
 	svc, ctx := New(reader), context.Background()
 
@@ -477,8 +483,12 @@ func TestDashboard(t *testing.T) {
 		if d, err = svc.Dashboard(ctx, 0, c.now); err != nil || d.Years[2].Year != c.year || d.Started != c.started || d.TotalMonths != c.closed {
 			t.Errorf("%s: %+v %v, ждали %d год, месяцев %d, закрыто %d", c.now, d, err, c.year, c.started, c.closed)
 		}
-		if last := reader.gotCols[len(reader.gotCols)-1]; !last.To.Equal(day(c.year, time.Month(c.started)+1)) {
-			t.Errorf("%s: последняя колонка до %s", c.now, last.To)
+		// Последняя колонка — всегда текущий месяц, даже если на дашборде прошлый год.
+		if last := reader.gotCols[len(reader.gotCols)-1]; !last.From.Equal(day(2026, c.now.Month())) || !d.Month.Month.From.Equal(last.From) {
+			t.Errorf("%s: последняя колонка с %s, месяц диаграммы %s", c.now, last.From, d.Month.Month.Key)
+		}
+		if n := len(d.Series[0].Years[2].Values); n != c.started {
+			t.Errorf("%s: месяцев в ряду %d, ждали %d", c.now, n, c.started)
 		}
 	}
 
@@ -486,5 +496,67 @@ func TestDashboard(t *testing.T) {
 	structure.Lines = structure.Lines[:5]
 	if _, err = svc.Dashboard(ctx, 0, day(2026, 3)); err == nil {
 		t.Error("пропавшая строка 6 не замечена")
+	}
+}
+
+// Выручка месяца: доходы минус возвраты по каждому подразделению, прочие статьи и
+// месяцы не в счёт. Раскрытие строк в структуре на диаграмму не влияет.
+func TestDashboardMonthRevenue(t *testing.T) {
+	line := func(v int32) *int32 { return &v }
+	structure := pnl.Structure{
+		Lines: []pnl.Line{
+			{ID: 1, Code: "1.1", Kind: pnl.Section, Sort: 10, Expand: []pnl.Dim{pnl.BySubItem}},
+			{ID: 2, Code: "1.2", Kind: pnl.Section, Sort: 20},
+			{ID: 3, Code: "2", Kind: pnl.Section, Sort: 30, Expand: []pnl.Dim{pnl.ByDivision}},
+			{ID: 4, Code: "4", Kind: pnl.Total, Sort: 40},
+			{ID: 6, Code: "6", Kind: pnl.Total, Sort: 60},
+		},
+		Items: map[string]*int32{"доходы": line(1), "возврат доходов": line(2), "админ. расходы": line(3)},
+	}
+	school, vi, sales, closed := pnl.Ref{ID: 1, Name: "Школа"}, pnl.Ref{ID: 2, Name: "ВИ"}, pnl.Ref{ID: 3, Name: "отдел продаж"}, pnl.Ref{ID: 4, Name: "закрытый"}
+	facts := func(col int) []pnl.Fact {
+		fact := func(col int, d pnl.Ref, item, sum string) pnl.Fact {
+			return pnl.Fact{Col: col, Division: d, Item: item, Sum: num(t, sum)}
+		}
+
+		return []pnl.Fact{
+			fact(col, school, "доходы", "100"), fact(col, vi, "доходы", "900.50"), fact(col, vi, "возврат доходов", "-100.50"),
+			fact(col, sales, "возврат доходов", "-30"), fact(col, pnl.Ref{}, "доходы", "5"),
+			fact(col, closed, "доходы", "7"), fact(col, closed, "возврат доходов", "-7"),
+			fact(col, school, "админ. расходы", "-1000"), fact(col-1, school, "доходы", "77777"),
+		}
+	}
+	want := "ВИ 800.00; Школа 100.00;  5.00; отдел продаж -30.00 = 875.00"
+
+	reader := &readerStub{snapshots: []model.Snapshot{snap(1, 10)}, structure: &structure}
+	svc := New(reader)
+
+	// В марте месяц — последний в ряду, в начале января его в рядах нет вовсе.
+	for _, c := range []struct {
+		now time.Time
+		col int
+		key string
+	}{
+		{time.Date(2026, time.March, 5, 0, 0, 0, 0, time.UTC), 26, "2026-03"},
+		{time.Date(2026, time.January, 5, 0, 0, 0, 0, time.UTC), 36, "2026-01"},
+	} {
+		reader.facts = facts(c.col)
+
+		d, err := svc.Dashboard(context.Background(), 0, c.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		parts := make([]string, len(d.Month.Divisions))
+		for i, v := range d.Month.Divisions {
+			parts[i] = v.Name + " " + money.Decimal(v.Sum)
+		}
+		if got := strings.Join(parts, "; ") + " = " + money.Decimal(d.Month.Total); got != want || d.Month.Month.Key != c.key {
+			t.Errorf("%s: %q, ждали %q", d.Month.Month.Key, got, want)
+		}
+	}
+
+	if structure.Lines[0].Expand[0] != pnl.BySubItem {
+		t.Error("структура отчёта испорчена раскрытием для диаграммы")
 	}
 }

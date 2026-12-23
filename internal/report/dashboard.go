@@ -1,8 +1,10 @@
 package report
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -44,10 +46,14 @@ const dashboardYears = 3
 
 const monthsInYear = 12
 
+// revenueLines — выручка: доходы от основной деятельности и возвраты по ним, они
+// в данных уже со знаком «минус».
+func revenueLines() []string { return []string{"1.1", "1.2"} }
+
 // dashboardSeries — ряды дашборда (решение 13 плана).
 func dashboardSeries() []Series {
 	return []Series{
-		{Code: "revenue", Title: "Выручка", lines: []string{"1.1", "1.2"}},
+		{Code: "revenue", Title: "Выручка", lines: revenueLines()},
 		{Code: "operating_profit", Title: "Операционная прибыль", lines: []string{"4"}},
 		{Code: "net_profit", Title: "Чистая прибыль", lines: []string{"6"}},
 	}
@@ -62,6 +68,21 @@ func DashboardLines() []string {
 	}
 
 	return out
+}
+
+// MonthRevenue — выручка календарного месяца по подразделениям.
+type MonthRevenue struct {
+	Month period.Column
+	Total pgtype.Numeric
+	// Divisions — от большей суммы к меньшей, без нулевых. Бывает и минус: возвратов
+	// больше, чем доходов. Ref с ID = 0 — подразделение не заполнено.
+	Divisions []DivisionRevenue
+}
+
+// DivisionRevenue — выручка одного подразделения.
+type DivisionRevenue struct {
+	pnl.Ref
+	Sum pgtype.Numeric
 }
 
 // Dashboard — ряды по компании: прошлые годы целиком, текущий — по текущий месяц.
@@ -79,6 +100,8 @@ type Dashboard struct {
 	// ClosingDays — срок закрытия, по которому это решено.
 	ClosingDays int
 	Series      []Series
+	// Month — выручка текущего месяца по подразделениям.
+	Month MonthRevenue
 	// Incomplete — в этих месяцах есть неразмеченные статьи.
 	Incomplete bool
 }
@@ -86,8 +109,9 @@ type Dashboard struct {
 // Dashboard считает ряды дашборда.
 //
 // Политики в параметрах нет намеренно: дашборд — единственное исключение из
-// границы доступа, ряды по компании видят все роли (docs/access.md). Поэтому
-// наружу уходят только эти ряды: ни статей, ни подразделений.
+// границы доступа, его видят все роли (docs/access.md). Поэтому наружу уходят
+// только ряды по компании и выручка месяца по подразделениям, её решено
+// показывать всем 23.12.2026; ни статей, ни прибыли подразделений.
 func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time) (Dashboard, error) {
 	current, stale, err := s.resolve(ctx, snapshotID)
 	if err != nil {
@@ -134,17 +158,26 @@ func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time
 		ranges = append(ranges, period.YearMonths(years[i].Year, months)...)
 	}
 
+	// Текущий месяц — последняя колонка. Пока на дашборде прошлый год, среди рядов
+	// его нет, и колонка добавляется.
+	month := period.DefaultColumns(now, 1)[0]
+	if year != now.Year() {
+		ranges = append(ranges, month.Range)
+	}
+
 	facts, err := s.reader.PnlFacts(ctx, current.ID, ranges, 0)
 	if err != nil {
 		return Dashboard{}, err
 	}
 
 	for _, f := range facts {
-		years[f.Col/monthsInYear].HasData = true
+		if i := f.Col / monthsInYear; i < len(years) {
+			years[i].HasData = true
+		}
 	}
 
 	// Тем же движком, что и отчёт: цифры дашборда и ОПиУ обязаны сходиться.
-	rep, err := pnl.Build(structure, len(ranges), facts, "")
+	rep, err := pnl.Build(revenueByDivision(structure), len(ranges), facts, "")
 	if err != nil {
 		return Dashboard{}, err
 	}
@@ -156,7 +189,7 @@ func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time
 
 	out := Dashboard{
 		Snapshot: current, Stale: stale, Years: years, Started: started, TotalMonths: closed, ClosingDays: closingDays,
-		Series: dashboardSeries(), Incomplete: len(rep.Unmapped) > 0,
+		Series: dashboardSeries(), Month: monthRevenue(month, rep, len(ranges)-1), Incomplete: len(rep.Unmapped) > 0,
 	}
 
 	for i := range out.Series {
@@ -188,4 +221,45 @@ func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time
 	}
 
 	return out, nil
+}
+
+// revenueByDivision раскрывает строки выручки по подразделениям. Раскрытие из
+// структуры не годится: его правят в админке под отчёт, а не под диаграмму.
+func revenueByDivision(s pnl.Structure) pnl.Structure {
+	s.Lines = slices.Clone(s.Lines)
+	for i := range s.Lines {
+		if slices.Contains(revenueLines(), s.Lines[i].Code) {
+			s.Lines[i].Expand = []pnl.Dim{pnl.ByDivision}
+		}
+	}
+
+	return s
+}
+
+// monthRevenue собирает выручку колонки col из раскрытых строк отчёта.
+func monthRevenue(month period.Column, rep pnl.Report, col int) MonthRevenue {
+	out := MonthRevenue{Month: month}
+
+	sums := map[pnl.Ref]pgtype.Numeric{}
+	for _, l := range rep.Lines {
+		if !slices.Contains(revenueLines(), l.Code) {
+			continue
+		}
+
+		out.Total = money.Add(out.Total, l.Values[col])
+		for _, n := range l.Children {
+			sums[n.Ref] = money.Add(sums[n.Ref], n.Values[col])
+		}
+	}
+
+	for ref, sum := range sums {
+		if money.Cmp(sum, pgtype.Numeric{}) != 0 {
+			out.Divisions = append(out.Divisions, DivisionRevenue{Ref: ref, Sum: sum})
+		}
+	}
+	slices.SortFunc(out.Divisions, func(a, b DivisionRevenue) int {
+		return cmp.Or(money.Cmp(b.Sum, a.Sum), cmp.Compare(a.Name, b.Name))
+	})
+
+	return out
 }

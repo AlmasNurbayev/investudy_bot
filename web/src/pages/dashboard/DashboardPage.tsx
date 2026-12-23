@@ -9,6 +9,7 @@ import { Button, Loading } from '@/ui/Button'
 import { Alert, Card, ErrorAlert } from '@/ui/Card'
 import { Checkboxes } from '@/ui/Checkboxes'
 
+import { DivisionPie } from './DivisionPie'
 import { YearChart } from './YearChart'
 import { chosenYears, pickYears, yearsParam } from './years'
 
@@ -73,6 +74,7 @@ export default function DashboardPage({ me }: { me: Me }) {
           </Alert>
         )}
       </Card>
+      <DivisionPie revenue={data.month_revenue} />
       {shown.series.map((s) => (
         <SeriesCard key={s.code} data={shown} series={s} range={range} currentYear={currentYear} />
       ))}

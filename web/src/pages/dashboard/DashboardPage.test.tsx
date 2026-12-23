@@ -33,6 +33,7 @@ function mockDashboard(over: Partial<Dashboard> = {}) {
         years: [year(2024, ['21.00', '22.00', '23.00'], '43.00'), year(2025, ['2.00', '3.00', '4.00'], '5.00'), year(2026, ['-7.00', '1.00', '0.00'], '-6.00')],
       },
     ],
+    month_revenue: { month: '2026-03', title: 'Мар 2026', total: '0.00', divisions: [] },
     incomplete: false,
     ...over,
   }
@@ -158,4 +159,27 @@ it('ошибка — текст сервера и повтор', async () => {
 
   expect(await screen.findByText('Данных ещё нет')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Повторить' })).toBeTruthy()
+})
+
+it('выручка подразделений: доли, минус — без доли, пропуск назван', async () => {
+  mockDashboard({
+    month_revenue: {
+      month: '2026-03',
+      title: 'Мар 2026',
+      total: '970.40',
+      divisions: [{ id: 7, name: 'ВИ', sum: '662.00' }, { id: 3, name: 'Школа', sum: '333.40' }, { name: '', sum: '4.60' }, { id: 5, name: 'отдел продаж', sum: '-29.60' }],
+    },
+  })
+  renderApp(<DashboardPage me={admin} />)
+
+  const card = within(await screen.findByRole('region', { name: 'Выручка подразделений, Мар 2026' }))
+  const rows = within(card.getByRole('table')).getAllByRole('row').slice(1).map((r) => r.textContent?.replaceAll('\u00a0', ' '))
+  expect(rows).toEqual(['ВИ66266,2 %', 'Школа33333,3 %', 'Без подразделения50,5 %', 'отдел продаж−30—', 'Итого970—'])
+  expect(card.getByText(/доли посчитаны без него/)).toBeTruthy()
+})
+
+it('в начале месяца выручки ещё нет', async () => {
+  mockDashboard()
+  renderApp(<DashboardPage me={admin} />)
+  expect(await screen.findByText('Выручки за этот месяц ещё нет')).toBeTruthy()
 })

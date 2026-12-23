@@ -9,7 +9,7 @@ import (
 	"investudy_bot/internal/lib/period"
 )
 
-// GetDashboard — ряды по компании для всех ролей: границу роли дашборд не
+// GetDashboard — ряды по компании и выручка подразделений для всех ролей: границу роли дашборд не
 // применяет намеренно (docs/access.md), но сама роль нужна.
 func (h *Handler) GetDashboard(ctx context.Context, req oas.GetDashboardRequestObject) (oas.GetDashboardResponseObject, error) {
 	if _, err := policy(ctx); err != nil {
@@ -31,7 +31,18 @@ func (h *Handler) GetDashboard(ctx context.Context, req oas.GetDashboardRequestO
 		TotalMonths: res.TotalMonths,
 		ClosingDays: res.ClosingDays,
 		Series:      make([]oas.DashboardSeries, len(res.Series)),
-		Incomplete:  res.Incomplete,
+		MonthRevenue: oas.DashboardMonthRevenue{
+			Month: res.Month.Month.Key, Title: res.Month.Month.Title, Total: money.Decimal(res.Month.Total),
+			Divisions: make([]oas.DivisionRevenue, len(res.Month.Divisions)),
+		},
+		Incomplete: res.Incomplete,
+	}
+
+	for i, d := range res.Month.Divisions {
+		out.MonthRevenue.Divisions[i] = oas.DivisionRevenue{Name: d.Name, Sum: money.Decimal(d.Sum)}
+		if d.ID != 0 {
+			out.MonthRevenue.Divisions[i].Id = &d.ID
+		}
 	}
 
 	for i, y := range res.Years {
