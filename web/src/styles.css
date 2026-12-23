@@ -134,6 +134,11 @@ code {
   padding: 12vh var(--inv-space-md) var(--inv-space-md);
 }
 
+.app-login__logo {
+  display: block;
+  margin: 0 auto var(--inv-space-lg);
+}
+
 /* Выпущенный токен: длиннее окна, поэтому переносится, а не уезжает за край. */
 .app-secret {
   display: flex;

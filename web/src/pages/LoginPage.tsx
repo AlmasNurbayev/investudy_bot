@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 
 import { api, unwrap } from '@/api'
+import logo from '@/assets/logo.svg'
 import { TextField } from '@/form/fields'
 import { forget, meKey } from '@/session'
 import { Button } from '@/ui/Button'
@@ -32,7 +33,8 @@ export function LoginPage() {
 
   return (
     <main className="app-login">
-      <Card title="Вход в Investudy">
+      <img className="app-login__logo" src={logo} alt="Investudy" width="180" height="34" />
+      <Card title="Вход">
         <form noValidate onSubmit={(e) => void handleSubmit((v) => login.mutate(v))(e)}>
           <TextField control={control} name="login" label="Логин" autoComplete="username" required />
           <TextField control={control} name="password" label="Пароль" type="password" autoComplete="current-password" required />
