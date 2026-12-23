@@ -46,6 +46,9 @@ const dashboardYears = 3
 
 const monthsInYear = 12
 
+// revenueMonths — за сколько последних месяцев отдаётся выручка подразделений.
+const revenueMonths = 12
+
 // revenueLines — выручка: доходы от основной деятельности и возвраты по ним, они
 // в данных уже со знаком «минус».
 func revenueLines() []string { return []string{"1.1", "1.2"} }
@@ -72,8 +75,9 @@ func DashboardLines() []string {
 
 // MonthRevenue — выручка календарного месяца по подразделениям.
 type MonthRevenue struct {
-	Month period.Column
-	Total pgtype.Numeric
+	Month  period.Column
+	Closed bool
+	Total  pgtype.Numeric
 	// Divisions — от большей суммы к меньшей, без нулевых. Бывает и минус: возвратов
 	// больше, чем доходов. Ref с ID = 0 — подразделение не заполнено.
 	Divisions []DivisionRevenue
@@ -100,8 +104,9 @@ type Dashboard struct {
 	// ClosingDays — срок закрытия, по которому это решено.
 	ClosingDays int
 	Series      []Series
-	// Month — выручка текущего месяца по подразделениям.
-	Month MonthRevenue
+	// Revenue — выручка по подразделениям за последние 12 месяцев, от старого к
+	// новому; последний — текущий календарный.
+	Revenue []MonthRevenue
 	// Incomplete — в этих месяцах есть неразмеченные статьи.
 	Incomplete bool
 }
@@ -110,7 +115,7 @@ type Dashboard struct {
 //
 // Политики в параметрах нет намеренно: дашборд — единственное исключение из
 // границы доступа, его видят все роли (docs/access.md). Поэтому наружу уходят
-// только ряды по компании и выручка месяца по подразделениям, её решено
+// только ряды по компании и помесячная выручка подразделений, её решено
 // показывать всем 23.12.2026; ни статей, ни прибыли подразделений.
 func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time) (Dashboard, error) {
 	current, stale, err := s.resolve(ctx, snapshotID)
@@ -158,11 +163,16 @@ func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time
 		ranges = append(ranges, period.YearMonths(years[i].Year, months)...)
 	}
 
-	// Текущий месяц — последняя колонка. Пока на дашборде прошлый год, среди рядов
-	// его нет, и колонка добавляется.
-	month := period.DefaultColumns(now, 1)[0]
-	if year != now.Year() {
-		ranges = append(ranges, month.Range)
+	// Пока на дашборде прошлый год, начавшихся месяцев нового среди рядов нет, и их
+	// колонки добавляются: при сроке закрытия больше месяца их несколько.
+	months := period.DefaultColumns(now, revenueMonths)
+	cols := make([]int, len(months))
+	for i, m := range months {
+		cols[i] = slices.IndexFunc(ranges, func(r period.Range) bool { return r.From.Equal(m.From) })
+		if cols[i] < 0 {
+			cols[i] = len(ranges)
+			ranges = append(ranges, m.Range)
+		}
 	}
 
 	facts, err := s.reader.PnlFacts(ctx, current.ID, ranges, 0)
@@ -189,7 +199,12 @@ func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time
 
 	out := Dashboard{
 		Snapshot: current, Stale: stale, Years: years, Started: started, TotalMonths: closed, ClosingDays: closingDays,
-		Series: dashboardSeries(), Month: monthRevenue(month, rep, len(ranges)-1), Incomplete: len(rep.Unmapped) > 0,
+		Series: dashboardSeries(), Revenue: make([]MonthRevenue, len(months)), Incomplete: len(rep.Unmapped) > 0,
+	}
+
+	for i, m := range months {
+		out.Revenue[i] = monthRevenue(m, rep, cols[i])
+		out.Revenue[i].Closed = m.Closed(now, closingDays)
 	}
 
 	for i := range out.Series {

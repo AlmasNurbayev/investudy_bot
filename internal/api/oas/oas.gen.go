@@ -238,15 +238,15 @@ type Dashboard struct {
 	// Example: 20
 	ClosingDays int `json:"closing_days"`
 
-	// Incomplete В этих месяцах есть неразмеченные статьи — цифры неполные.
-	Incomplete bool `json:"incomplete"`
+	// DivisionRevenue Выручка подразделений за последние 12 месяцев, от старого к новому;
+	// последний — текущий календарный, он ещё идёт.
+	DivisionRevenue []DashboardMonthRevenue `json:"division_revenue"`
 
-	// MonthRevenue Выручка подразделений за текущий календарный месяц: строки 1.1 + 1.2 ОПиУ
-	// (доходы минус возвраты). Месяц ещё идёт, суммы неполные. Одинаково для всех ролей.
-	MonthRevenue DashboardMonthRevenue `json:"month_revenue"`
-	Months       []DashboardMonth      `json:"months"`
-	Series       []DashboardSeries     `json:"series"`
-	Snapshot     SnapshotRef           `json:"snapshot"`
+	// Incomplete В этих месяцах есть неразмеченные статьи — цифры неполные.
+	Incomplete bool              `json:"incomplete"`
+	Months     []DashboardMonth  `json:"months"`
+	Series     []DashboardSeries `json:"series"`
+	Snapshot   SnapshotRef       `json:"snapshot"`
 
 	// TotalMonths Сколько первых месяцев вошло в `total`: только закрытые. До закрытия
 	// января — 0, итоги тогда нулевые.
@@ -273,9 +273,12 @@ type DashboardMonth struct {
 	Title string `json:"title"`
 }
 
-// DashboardMonthRevenue Выручка подразделений за текущий календарный месяц: строки 1.1 + 1.2 ОПиУ
-// (доходы минус возвраты). Месяц ещё идёт, суммы неполные. Одинаково для всех ролей.
+// DashboardMonthRevenue Выручка подразделений за месяц: строки 1.1 + 1.2 ОПиУ (доходы минус возвраты).
+// Одинаково для всех ролей.
 type DashboardMonthRevenue struct {
+	// Closed Месяц закрыт. false — проводки за него ещё вносят.
+	Closed bool `json:"closed"`
+
 	// Divisions От большей суммы к меньшей, без нулевых. Сумма бывает отрицательной:
 	// возвратов больше, чем доходов.
 	Divisions []DivisionRevenue `json:"divisions"`

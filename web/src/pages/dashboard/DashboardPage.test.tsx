@@ -33,7 +33,7 @@ function mockDashboard(over: Partial<Dashboard> = {}) {
         years: [year(2024, ['21.00', '22.00', '23.00'], '43.00'), year(2025, ['2.00', '3.00', '4.00'], '5.00'), year(2026, ['-7.00', '1.00', '0.00'], '-6.00')],
       },
     ],
-    month_revenue: { month: '2026-03', title: 'Мар 2026', total: '0.00', divisions: [] },
+    division_revenue: [{ month: '2026-03', title: 'Мар 2026', closed: false, total: '0.00', divisions: [] }],
     incomplete: false,
     ...over,
   }
@@ -161,21 +161,69 @@ it('ошибка — текст сервера и повтор', async () => {
   expect(screen.getByRole('button', { name: 'Повторить' })).toBeTruthy()
 })
 
+const table = () => within(screen.getByRole('table', { name: 'Выручка подразделений' }))
+const divisions = () => table().getAllByRole('row').slice(1).map((r) => r.textContent?.replaceAll('\u00a0', ' '))
+const color = (name: string) => table().getByText(name).className
+
 it('выручка подразделений: доли, минус — без доли, пропуск назван', async () => {
   mockDashboard({
-    month_revenue: {
-      month: '2026-03',
-      title: 'Мар 2026',
-      total: '970.40',
-      divisions: [{ id: 7, name: 'ВИ', sum: '662.00' }, { id: 3, name: 'Школа', sum: '333.40' }, { name: '', sum: '4.60' }, { id: 5, name: 'отдел продаж', sum: '-29.60' }],
-    },
+    division_revenue: [
+      {
+        month: '2026-03',
+        title: 'Мар 2026',
+        closed: false,
+        total: '970.40',
+        divisions: [{ id: 7, name: 'ВИ', sum: '662.00' }, { id: 3, name: 'Школа', sum: '333.40' }, { name: '', sum: '4.60' }, { id: 5, name: 'отдел продаж', sum: '-29.60' }],
+      },
+    ],
   })
   renderApp(<DashboardPage me={admin} />)
 
-  const card = within(await screen.findByRole('region', { name: 'Выручка подразделений, Мар 2026' }))
-  const rows = within(card.getByRole('table')).getAllByRole('row').slice(1).map((r) => r.textContent?.replaceAll('\u00a0', ' '))
-  expect(rows).toEqual(['ВИ66266,2 %', 'Школа33333,3 %', 'Без подразделения50,5 %', 'отдел продаж−30—', 'Итого970—'])
-  expect(card.getByText(/доли посчитаны без него/)).toBeTruthy()
+  await screen.findByRole('region', { name: 'Выручка подразделений' })
+  expect(divisions()).toEqual(['ВИ66266,2 %', 'Школа33333,3 %', 'Без подразделения50,5 %', 'отдел продаж−30—', 'Итого970—'])
+  expect(screen.getByText(/доли посчитаны без него/)).toBeTruthy()
+})
+
+const revenue = (key: string, title: string, closed: boolean, ...sums: [number, string][]) => ({
+  month: key, title, closed, total: '100.00', divisions: sums.map(([id, sum]) => ({ id, name: `отдел ${id}`, sum })),
+})
+const months = [
+  revenue('2026-01', 'Янв 2026', true),
+  revenue('2026-02', 'Фев 2026', false, [3, '75.00'], [1, '25.00']),
+  revenue('2026-03', 'Мар 2026', false, [3, '100.00']),
+]
+
+it('месяц выручки выбирается, по умолчанию — текущий; цвет подразделения не меняется', async () => {
+  const api = mockDashboard({ division_revenue: months })
+  const user = userEvent.setup()
+  renderApp(<DashboardPage me={admin} />, '/?years=2026')
+
+  expect(await screen.findByText(/Месяц ещё идёт/)).toBeTruthy()
+  expect(divisions()).toEqual(['отдел 3100100,0 %', 'Итого100100 %'])
+  const before = color('отдел 3')
+
+  await user.click(screen.getByRole('button', { name: /Мар 2026 Месяц/ }))
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Мар 2026', 'Фев 2026', 'Янв 2026'])
+  await user.click(screen.getByRole('option', { name: 'Фев 2026' }))
+
+  expect(divisions()).toEqual(['отдел 37575,0 %', 'отдел 12525,0 %', 'Итого100100 %'])
+  expect(color('отдел 3')).toBe(before)
+  expect(color('отдел 1')).not.toBe(before)
+  expect(screen.getByText(/Месяц не закрыт/)).toBeTruthy()
+  // Годы — отдельный выбор, и новый запрос не нужен.
+  expect(checked()).toEqual([false, false, true])
+  expect(api).toHaveBeenCalledTimes(1)
+})
+
+it('месяц из ссылки; устаревшая ссылка показывает текущий', async () => {
+  mockDashboard({ division_revenue: months })
+  const { unmount } = renderApp(<DashboardPage me={admin} />, '/?month=2026-01')
+  expect(await screen.findByText('Выручки за этот месяц нет')).toBeTruthy()
+  expect(screen.queryByText(/Месяц (ещё идёт|не закрыт:)/)).toBeNull()
+  unmount()
+
+  renderApp(<DashboardPage me={admin} />, '/?month=2020-01')
+  expect(await screen.findByRole('button', { name: /Мар 2026 Месяц/ })).toBeTruthy()
 })
 
 it('в начале месяца выручки ещё нет', async () => {

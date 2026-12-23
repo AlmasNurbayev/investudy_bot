@@ -510,6 +510,17 @@ code {
   background: var(--dash-division-6);
 }
 
+.dash-divisions__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-sm) var(--inv-space-lg);
+}
+
+.dash-divisions__head .dash-title {
+  margin: 0;
+}
+
 /* Круг и таблица рядом; на узком экране — друг под другом. */
 .dash-divisions {
   display: flex;
@@ -519,14 +530,14 @@ code {
 }
 
 .dash-pie {
-  flex: 0 1 400px;
-  height: 260px;
+  flex: 0 1 520px;
+  height: 400px;
 }
 
 @media (max-width: 600px) {
   /* Круг меньше, чтобы метки по бокам остались внутри карточки. */
   .dash-pie {
-    height: 210px;
+    height: 200px;
   }
 }
 
@@ -536,7 +547,7 @@ code {
 
 .dash-pie__label {
   fill: var(--inv-color-text);
-  font-size: 13px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 

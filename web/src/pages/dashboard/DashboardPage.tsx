@@ -38,12 +38,12 @@ export default function DashboardPage({ me }: { me: Me }) {
   const thisYear = Number(today().slice(0, 4))
   const range = totalRange(data)
 
-  const choose = (years: string[]) =>
+  /** null — выбор по умолчанию, в адресе его нет. */
+  const update = (name: string, value: string | null) =>
     setParams((prev) => {
       const next = new URLSearchParams(prev)
-      const value = yearsParam(data.years, years.map(Number))
-      if (value === null) next.delete('years')
-      else next.set('years', value)
+      if (value === null) next.delete(name)
+      else next.set(name, value)
       return next
     })
 
@@ -53,7 +53,7 @@ export default function DashboardPage({ me }: { me: Me }) {
         <Checkboxes
           label="Годы"
           value={chosen.map(String)}
-          onChange={choose}
+          onChange={(years) => update('years', yearsParam(data.years, years.map(Number)))}
           options={data.years.map((y) => ({
             value: String(y.year),
             label: y.has_data ? String(y.year) : `${y.year} — нет данных`,
@@ -74,7 +74,7 @@ export default function DashboardPage({ me }: { me: Me }) {
           </Alert>
         )}
       </Card>
-      <DivisionPie revenue={data.month_revenue} />
+      <DivisionPie months={data.division_revenue} chosen={params.get('month')} onChoose={(month) => update('month', month)} />
       {shown.series.map((s) => (
         <SeriesCard key={s.code} data={shown} series={s} range={range} currentYear={currentYear} />
       ))}

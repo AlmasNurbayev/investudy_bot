@@ -25,23 +25,27 @@ func (h *Handler) GetDashboard(ctx context.Context, req oas.GetDashboardRequestO
 	}
 
 	out := oas.GetDashboard200JSONResponse{
-		Snapshot:    snapshotRef(res.Snapshot, res.Stale),
-		Years:       make([]oas.DashboardYear, len(res.Years)),
-		Months:      make([]oas.DashboardMonth, 12),
-		TotalMonths: res.TotalMonths,
-		ClosingDays: res.ClosingDays,
-		Series:      make([]oas.DashboardSeries, len(res.Series)),
-		MonthRevenue: oas.DashboardMonthRevenue{
-			Month: res.Month.Month.Key, Title: res.Month.Month.Title, Total: money.Decimal(res.Month.Total),
-			Divisions: make([]oas.DivisionRevenue, len(res.Month.Divisions)),
-		},
-		Incomplete: res.Incomplete,
+		Snapshot:        snapshotRef(res.Snapshot, res.Stale),
+		Years:           make([]oas.DashboardYear, len(res.Years)),
+		Months:          make([]oas.DashboardMonth, 12),
+		TotalMonths:     res.TotalMonths,
+		ClosingDays:     res.ClosingDays,
+		Series:          make([]oas.DashboardSeries, len(res.Series)),
+		DivisionRevenue: make([]oas.DashboardMonthRevenue, len(res.Revenue)),
+		Incomplete:      res.Incomplete,
 	}
 
-	for i, d := range res.Month.Divisions {
-		out.MonthRevenue.Divisions[i] = oas.DivisionRevenue{Name: d.Name, Sum: money.Decimal(d.Sum)}
-		if d.ID != 0 {
-			out.MonthRevenue.Divisions[i].Id = &d.ID
+	for i, m := range res.Revenue {
+		divisions := make([]oas.DivisionRevenue, len(m.Divisions))
+		for j, d := range m.Divisions {
+			divisions[j] = oas.DivisionRevenue{Name: d.Name, Sum: money.Decimal(d.Sum)}
+			if d.ID != 0 {
+				divisions[j].Id = &d.ID
+			}
+		}
+
+		out.DivisionRevenue[i] = oas.DashboardMonthRevenue{
+			Month: m.Month.Key, Title: m.Month.Title, Closed: m.Closed, Total: money.Decimal(m.Total), Divisions: divisions,
 		}
 	}
 

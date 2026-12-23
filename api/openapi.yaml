@@ -156,7 +156,7 @@ paths:
       description: |
         Текущий год — по текущий месяц, два прошлых — целиком; пока не закрыт
         прошлый декабрь — прошлый год и два года до него. Отдельно — выручка
-        подразделений за текущий месяц. По всей компании — одинаково для всех ролей,
+        подразделений за последние 12 месяцев. По всей компании — одинаково для всех ролей,
         руководителю отдела тоже.
         Считает тот же движок, что `/api/pnl`.
       parameters:
@@ -811,7 +811,7 @@ components:
 
     Dashboard:
       type: object
-      required: [snapshot, years, months, total_months, closing_days, series, month_revenue, incomplete]
+      required: [snapshot, years, months, total_months, closing_days, series, division_revenue, incomplete]
       properties:
         snapshot:
           $ref: '#/components/schemas/SnapshotRef'
@@ -841,8 +841,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DashboardSeries'
-        month_revenue:
-          $ref: '#/components/schemas/DashboardMonthRevenue'
+        division_revenue:
+          description: |
+            Выручка подразделений за последние 12 месяцев, от старого к новому;
+            последний — текущий календарный, он ещё идёт.
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardMonthRevenue'
         incomplete:
           description: В этих месяцах есть неразмеченные статьи — цифры неполные.
           type: boolean
@@ -850,9 +855,9 @@ components:
     DashboardMonthRevenue:
       type: object
       description: |
-        Выручка подразделений за текущий календарный месяц: строки 1.1 + 1.2 ОПиУ
-        (доходы минус возвраты). Месяц ещё идёт, суммы неполные. Одинаково для всех ролей.
-      required: [month, title, total, divisions]
+        Выручка подразделений за месяц: строки 1.1 + 1.2 ОПиУ (доходы минус возвраты).
+        Одинаково для всех ролей.
+      required: [month, title, closed, total, divisions]
       properties:
         month:
           type: string
@@ -860,6 +865,9 @@ components:
         title:
           type: string
           example: Дек 2026
+        closed:
+          description: Месяц закрыт. false — проводки за него ещё вносят.
+          type: boolean
         total:
           $ref: '#/components/schemas/Money'
         divisions:

@@ -21,7 +21,6 @@ export const COLUMNS: readonly Column[] = [
   { id: 'sub_item', title: 'Подстатья', value: (t) => t.sub_item?.name },
   { id: 'sender', title: 'Контрагент', kind: 'text', value: (t) => t.sender },
   { id: 'description', title: 'Назначение платежа', kind: 'wide', value: (t) => t.description },
-  { id: 'comment1', title: 'Учёт', kind: 'text', value: (t) => t.comment1 },
   { id: 'comment2', title: 'Комментарий', kind: 'text', value: (t) => t.comment2 },
   { id: 'bank', title: 'Банк', value: (t) => t.bank },
   { id: 'organization', title: 'Организация', value: (t) => t.organization },
@@ -38,6 +37,8 @@ export const COLUMNS: readonly Column[] = [
   { id: 'sum_revenue', title: 'Сумма дохода', kind: 'amount', value: (t) => money(t.sum_revenue) },
   { id: 'sum_cost', title: 'Сумма расхода', kind: 'amount', value: (t) => money(t.sum_cost) },
   { id: 'sum_return', title: 'Сумма возврата', kind: 'amount', value: (t) => money(t.sum_return) },
+  // Заполнен у одной проводки из ста, поэтому последний.
+  { id: 'comment1', title: 'Учёт', kind: 'text', value: (t) => t.comment1 },
 ]
 
 export const DEFAULT_COLUMNS: readonly string[] = [

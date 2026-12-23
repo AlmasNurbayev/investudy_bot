@@ -959,7 +959,7 @@ func TestDashboardSameForAllRoles(t *testing.T) {
 	}
 
 	// Диаграмма — за календарный месяц; в начале января данные теста в декабре.
-	r := d.MonthRevenue
+	r := d.DivisionRevenue[len(d.DivisionRevenue)-1]
 	if year == now.Year() && (r.Total != "1700.00" || len(r.Divisions) != 2 || r.Divisions[0].Sum != "1000.00" || r.Divisions[1].Name != "ВИ") {
 		t.Errorf("выручка подразделений: %+v", r)
 	}

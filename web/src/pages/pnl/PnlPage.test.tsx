@@ -145,6 +145,7 @@ it('двойной клик по сумме открывает её провод
   const dialog = within(await screen.findByRole('dialog', { name: 'Расходы от основной деятельности → Школа → аренда' }))
   expect(await dialog.findByText('ИП 1')).toBeTruthy()
   expect(dialog.getByText('17.02.2026')).toBeTruthy()
+  expect(dialog.getAllByRole('columnheader').at(-1)!.textContent).toBe('Учёт')
   expect(sent[0]).toBe('line=1.3&division=1&sub_item=7&from=2026-02-01&to=2026-03-01&snapshot=4&limit=500')
 
   await user.click(dialog.getByRole('button', { name: 'Показать ещё' }))

@@ -419,7 +419,8 @@ html:has(.ui-modal-overlay) * {
 }
 
 .ui-listbox {
-  max-height: 320px;
+  /* Двенадцать месяцев — без прокрутки. */
+  max-height: 372px;
   overflow: auto;
   padding: var(--inv-space-xs);
   outline: none;

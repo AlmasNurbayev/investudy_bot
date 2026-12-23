@@ -484,8 +484,8 @@ func TestDashboard(t *testing.T) {
 			t.Errorf("%s: %+v %v, ждали %d год, месяцев %d, закрыто %d", c.now, d, err, c.year, c.started, c.closed)
 		}
 		// Последняя колонка — всегда текущий месяц, даже если на дашборде прошлый год.
-		if last := reader.gotCols[len(reader.gotCols)-1]; !last.From.Equal(day(2026, c.now.Month())) || !d.Month.Month.From.Equal(last.From) {
-			t.Errorf("%s: последняя колонка с %s, месяц диаграммы %s", c.now, last.From, d.Month.Month.Key)
+		if last := reader.gotCols[len(reader.gotCols)-1]; !last.From.Equal(day(2026, c.now.Month())) || !d.Revenue[11].Month.From.Equal(last.From) {
+			t.Errorf("%s: последняя колонка с %s, месяц диаграммы %s", c.now, last.From, d.Revenue[11].Month.Key)
 		}
 		if n := len(d.Series[0].Years[2].Values); n != c.started {
 			t.Errorf("%s: месяцев в ряду %d, ждали %d", c.now, n, c.started)
@@ -526,6 +526,14 @@ func TestDashboardMonthRevenue(t *testing.T) {
 			fact(col, school, "админ. расходы", "-1000"), fact(col-1, school, "доходы", "77777"),
 		}
 	}
+	show := func(m MonthRevenue) string {
+		parts := make([]string, len(m.Divisions))
+		for i, v := range m.Divisions {
+			parts[i] = v.Name + " " + money.Decimal(v.Sum)
+		}
+
+		return strings.Join(parts, "; ") + " = " + money.Decimal(m.Total)
+	}
 	want := "ВИ 800.00; Школа 100.00;  5.00; отдел продаж -30.00 = 875.00"
 
 	reader := &readerStub{snapshots: []model.Snapshot{snap(1, 10)}, structure: &structure}
@@ -536,9 +544,11 @@ func TestDashboardMonthRevenue(t *testing.T) {
 		now time.Time
 		col int
 		key string
+
+		first string
 	}{
-		{time.Date(2026, time.March, 5, 0, 0, 0, 0, time.UTC), 26, "2026-03"},
-		{time.Date(2026, time.January, 5, 0, 0, 0, 0, time.UTC), 36, "2026-01"},
+		{time.Date(2026, time.March, 5, 0, 0, 0, 0, time.UTC), 26, "2026-03", "2025-04"},
+		{time.Date(2026, time.January, 5, 0, 0, 0, 0, time.UTC), 36, "2026-01", "2025-02"},
 	} {
 		reader.facts = facts(c.col)
 
@@ -547,13 +557,35 @@ func TestDashboardMonthRevenue(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		parts := make([]string, len(d.Month.Divisions))
-		for i, v := range d.Month.Divisions {
-			parts[i] = v.Name + " " + money.Decimal(v.Sum)
+		if len(d.Revenue) != 12 {
+			t.Fatalf("месяцев %d", len(d.Revenue))
 		}
-		if got := strings.Join(parts, "; ") + " = " + money.Decimal(d.Month.Total); got != want || d.Month.Month.Key != c.key {
-			t.Errorf("%s: %q, ждали %q", d.Month.Month.Key, got, want)
+		last := d.Revenue[11]
+		if got := show(last); got != want || last.Month.Key != c.key || last.Closed {
+			t.Errorf("%s (закрыт: %v): %q, ждали %q", last.Month.Key, last.Closed, got, want)
 		}
+		// Прошлый месяц — из соседней колонки; самый старый — на 11 месяцев раньше и закрыт.
+		if got := show(d.Revenue[10]); got != "Школа 77777.00 = 77777.00" {
+			t.Errorf("прошлый месяц %s: %q", d.Revenue[10].Month.Key, got)
+		}
+		if first := d.Revenue[0]; first.Month.Key != c.first || !first.Closed || show(first) != " = 0.00" {
+			t.Errorf("первый месяц: %+v, ждали %s", first, c.first)
+		}
+	}
+
+	// Срок закрытия больше месяца: в феврале ряды ещё за прошлый год, и добавлены
+	// колонки и января, и февраля.
+	days := 60
+	reader.periodCfg.ClosingDays = &days
+	reader.facts = facts(37)
+
+	d, err := svc.Dashboard(context.Background(), 0, time.Date(2026, time.February, 5, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Years[2].Year != 2025 || len(d.Series[0].Years[2].Values) != 12 ||
+		show(d.Revenue[11]) != want || show(d.Revenue[10]) != "Школа 77777.00 = 77777.00" {
+		t.Errorf("срок 60 дней: %+v", d)
 	}
 
 	if structure.Lines[0].Expand[0] != pnl.BySubItem {
