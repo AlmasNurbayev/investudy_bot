@@ -45,6 +45,8 @@ type Handler struct {
 	// запуска по http: браузер не вернёт Secure-cookie по открытому каналу.
 	secure bool
 	now    func() time.Time
+	// exports — очередь на сборку файлов, см. ExportTransactions.
+	exports chan struct{}
 }
 
 var _ oas.StrictServerInterface = (*Handler)(nil)
@@ -53,7 +55,7 @@ func New(
 	a *auth.Service, t *auth.Tokens, u *users.Service, r *report.Service, s *settings.Service, st *structure.Service,
 	d Divisions, secureCookie bool,
 ) *Handler {
-	return &Handler{auth: a, tokens: t, users: u, reports: r, settings: s, structure: st, divisions: d, secure: secureCookie, now: time.Now}
+	return &Handler{auth: a, tokens: t, users: u, reports: r, settings: s, structure: st, divisions: d, secure: secureCookie, now: time.Now, exports: make(chan struct{}, 1)}
 }
 
 // Client — сведения о запросе, нужные обработчикам помимо тела: адрес для

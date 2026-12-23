@@ -146,3 +146,13 @@ func TestCmp(t *testing.T) {
 		t.Error("NULL — не ноль")
 	}
 }
+
+func TestFormatDecimal(t *testing.T) {
+	for in, want := range map[string]string{
+		"": "", "0.00": "0,00", "-1234567.89": "−1" + nbsp + "234" + nbsp + "567,89", "5": "5,00", "-0.5": "−0,50",
+	} {
+		if got := FormatDecimal(in); got != want {
+			t.Errorf("FormatDecimal(%q) = %q, ждали %q", in, got, want)
+		}
+	}
+}

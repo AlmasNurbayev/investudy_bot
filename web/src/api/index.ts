@@ -28,6 +28,7 @@ export type PnlLineChange = Schemas['PnlLineChange']
 export type Settings = Schemas['Settings']
 export type SettingsPatch = Schemas['SettingsPatch']
 export type Transaction = Schemas['Transaction']
+export type TransactionField = Schemas['TransactionField']
 export type Dictionaries = Schemas['Dictionaries']
 
 export const api = createClient<paths>({

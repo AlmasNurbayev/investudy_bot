@@ -592,3 +592,61 @@ func TestDashboardMonthRevenue(t *testing.T) {
 		t.Error("структура отчёта испорчена раскрытием для диаграммы")
 	}
 }
+
+// Выгрузка обходит все страницы одного среза и отдаёт ошибку чтения, а не молчит.
+func TestExportWalksPages(t *testing.T) {
+	month := time.Date(2026, time.September, 1, 0, 0, 0, 0, time.UTC)
+	reader := &pagesStub{readerStub: readerStub{snapshots: []model.Snapshot{snap(1, 10)}}, total: 2*exportPage + 1}
+	for i := range reader.total {
+		reader.txs = append(reader.txs, model.Transaction{ID: int64(i + 1), Key: model.TransactionKey{Period: month, ID: int64(i + 1)}})
+	}
+
+	first, rows, err := New(reader).Export(context.Background(), access.Policy{ShowUnmapped: true}, TransactionQuery{}, now())
+	if err != nil || first.Total == nil {
+		t.Fatalf("%+v %v", first, err)
+	}
+
+	n := int64(0)
+	for tx, err := range rows {
+		if n++; err != nil || tx.ID != n {
+			t.Fatalf("строка %d: id %d, %v", n, tx.ID, err)
+		}
+	}
+	if n != int64(reader.total) || reader.calls != 3 {
+		t.Errorf("строк %d, чтений %d", n, reader.calls)
+	}
+
+	reader.failAfter = reader.calls + 1
+	_, rows, err = New(reader).Export(context.Background(), access.Policy{ShowUnmapped: true}, TransactionQuery{}, now())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var last error
+	for _, last = range rows {
+	}
+	if last == nil {
+		t.Error("ошибка второй страницы потерялась")
+	}
+}
+
+// pagesStub отдаёт проводки после ключа, как база.
+type pagesStub struct {
+	readerStub
+	total, calls, failAfter int
+}
+
+func (r *pagesStub) Transactions(
+	_ context.Context, _ int64, _ model.TransactionScope, _ model.TransactionFilter, after *model.TransactionKey, limit int,
+) ([]model.Transaction, error) {
+	if r.calls++; r.failAfter > 0 && r.calls > r.failAfter {
+		return nil, errors.New("база упала")
+	}
+
+	from := 0
+	if after != nil {
+		from = int(after.ID)
+	}
+
+	return r.txs[from:min(from+limit, len(r.txs))], nil
+}

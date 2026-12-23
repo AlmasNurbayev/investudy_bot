@@ -14,6 +14,7 @@ import { MultiSelect, Select } from '@/ui/Select'
 
 import { ColumnPicker } from './ColumnPicker'
 import { loadColumns, saveColumns } from './columns'
+import { ExportButtons } from './ExportButtons'
 import { BLANK, parseFilters, subItemsOf, toQuery, type Filters } from './filters'
 import { useDictionaries, useTransactions } from './queries'
 import { TransactionsTable } from './TransactionsTable'
@@ -83,10 +84,14 @@ export default function TransactionsPage({ me }: { me: Me }) {
           </p>
           {first.snapshot.stale && <StaleAlert />}
           {first.total && (
-            <p>
-              Проводок: <strong>{first.total.count.toLocaleString('ru-RU')}</strong> на сумму <strong>{formatMoney(first.total.sum_dash)}</strong>
-              {list.hasNextPage && <span className="ui-muted"> · показаны первые {rows.length.toLocaleString('ru-RU')}</span>}
-            </p>
+            <div className="tx-summary">
+              <p>
+                Проводок: <strong>{first.total.count.toLocaleString('ru-RU')}</strong> на сумму <strong>{formatMoney(first.total.sum_dash)}</strong>
+                {list.hasNextPage && <span className="ui-muted"> · показаны первые {rows.length.toLocaleString('ru-RU')}</span>}
+              </p>
+              {/* Пока грузится новый отбор, итог на экране — прежнего: файл с ним бы не сошёлся. */}
+              <ExportButtons query={toQuery(filters)} columns={columns} isDisabled={rows.length === 0 || list.isPlaceholderData} />
+            </div>
           )}
           {rows.length > 0 ? (
             <TransactionsTable rows={rows} columns={columns} loading={list.isPlaceholderData} gaps={filters.gaps} />

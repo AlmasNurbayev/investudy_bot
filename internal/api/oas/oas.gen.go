@@ -6,6 +6,7 @@ package oas
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/url"
 	"time"
 
@@ -58,16 +59,16 @@ func (e Grain) Valid() bool {
 
 // Defines values for PnlDim.
 const (
-	Division PnlDim = "division"
-	SubItem  PnlDim = "sub_item"
+	PnlDimDivision PnlDim = "division"
+	PnlDimSubItem  PnlDim = "sub_item"
 )
 
 // Valid indicates whether the value is a known member of the PnlDim enum.
 func (e PnlDim) Valid() bool {
 	switch e {
-	case Division:
+	case PnlDimDivision:
 		return true
-	case SubItem:
+	case PnlDimSubItem:
 		return true
 	default:
 		return false
@@ -191,6 +192,108 @@ func (e Role) Valid() bool {
 	case DivisionHead:
 		return true
 	case Founder:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TransactionField.
+const (
+	TransactionFieldBank         TransactionField = "bank"
+	TransactionFieldComment1     TransactionField = "comment1"
+	TransactionFieldComment2     TransactionField = "comment2"
+	TransactionFieldCredit       TransactionField = "credit"
+	TransactionFieldCreditVal    TransactionField = "credit_val"
+	TransactionFieldDate         TransactionField = "date"
+	TransactionFieldDebet        TransactionField = "debet"
+	TransactionFieldDebetVal     TransactionField = "debet_val"
+	TransactionFieldDescription  TransactionField = "description"
+	TransactionFieldDivision     TransactionField = "division"
+	TransactionFieldExRate       TransactionField = "ex_rate"
+	TransactionFieldFinType      TransactionField = "fin_type"
+	TransactionFieldItem         TransactionField = "item"
+	TransactionFieldNumOper      TransactionField = "num_oper"
+	TransactionFieldOrganization TransactionField = "organization"
+	TransactionFieldPeriod       TransactionField = "period"
+	TransactionFieldSender       TransactionField = "sender"
+	TransactionFieldSubItem      TransactionField = "sub_item"
+	TransactionFieldSumCost      TransactionField = "sum_cost"
+	TransactionFieldSumDash      TransactionField = "sum_dash"
+	TransactionFieldSumReturn    TransactionField = "sum_return"
+	TransactionFieldSumRevenue   TransactionField = "sum_revenue"
+	TransactionFieldTypeOper     TransactionField = "type_oper"
+	TransactionFieldVid          TransactionField = "vid"
+)
+
+// Valid indicates whether the value is a known member of the TransactionField enum.
+func (e TransactionField) Valid() bool {
+	switch e {
+	case TransactionFieldBank:
+		return true
+	case TransactionFieldComment1:
+		return true
+	case TransactionFieldComment2:
+		return true
+	case TransactionFieldCredit:
+		return true
+	case TransactionFieldCreditVal:
+		return true
+	case TransactionFieldDate:
+		return true
+	case TransactionFieldDebet:
+		return true
+	case TransactionFieldDebetVal:
+		return true
+	case TransactionFieldDescription:
+		return true
+	case TransactionFieldDivision:
+		return true
+	case TransactionFieldExRate:
+		return true
+	case TransactionFieldFinType:
+		return true
+	case TransactionFieldItem:
+		return true
+	case TransactionFieldNumOper:
+		return true
+	case TransactionFieldOrganization:
+		return true
+	case TransactionFieldPeriod:
+		return true
+	case TransactionFieldSender:
+		return true
+	case TransactionFieldSubItem:
+		return true
+	case TransactionFieldSumCost:
+		return true
+	case TransactionFieldSumDash:
+		return true
+	case TransactionFieldSumReturn:
+		return true
+	case TransactionFieldSumRevenue:
+		return true
+	case TransactionFieldTypeOper:
+		return true
+	case TransactionFieldVid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportTransactionsParamsFormat.
+const (
+	Pdf  ExportTransactionsParamsFormat = "pdf"
+	Xlsx ExportTransactionsParamsFormat = "xlsx"
+)
+
+// Valid indicates whether the value is a known member of the ExportTransactionsParamsFormat enum.
+func (e ExportTransactionsParamsFormat) Valid() bool {
+	switch e {
+	case Pdf:
+		return true
+	case Xlsx:
 		return true
 	default:
 		return false
@@ -713,6 +816,9 @@ type Transaction struct {
 	Vid        *Ref    `json:"vid,omitempty"`
 }
 
+// TransactionField Колонка проводки — имя поля в `Transaction`.
+type TransactionField string
+
 // TransactionPage defines model for TransactionPage.
 type TransactionPage struct {
 	From  openapi_types.Date `json:"from"`
@@ -869,6 +975,41 @@ type ListTransactionsParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ExportTransactionsParams defines parameters for ExportTransactions.
+type ExportTransactionsParams struct {
+	Format ExportTransactionsParamsFormat `form:"format" json:"format"`
+
+	// Fields Колонки через запятую, без него — все. Порядок колонок в файле постоянный.
+	Fields *[]TransactionField `form:"fields,omitempty" json:"fields,omitempty"`
+
+	// From Как в `/api/transactions`.
+	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Как в `/api/transactions`.
+	To *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
+
+	// Line Как в `/api/transactions`.
+	Line *string `form:"line,omitempty" json:"line,omitempty"`
+
+	// Item Как в `/api/transactions`.
+	Item *IDs `form:"item,omitempty" json:"item,omitempty"`
+
+	// SubItem Как в `/api/transactions`.
+	SubItem *IDs `form:"sub_item,omitempty" json:"sub_item,omitempty"`
+
+	// Division Как в `/api/transactions`.
+	Division *IDs `form:"division,omitempty" json:"division,omitempty"`
+
+	// Gaps Как в `/api/transactions`.
+	Gaps *bool `form:"gaps,omitempty" json:"gaps,omitempty"`
+
+	// Snapshot Как в `/api/transactions`.
+	Snapshot *int64 `form:"snapshot,omitempty" json:"snapshot,omitempty"`
+}
+
+// ExportTransactionsParamsFormat defines parameters for ExportTransactions.
+type ExportTransactionsParamsFormat string
+
 // UpdatePnlStructureJSONRequestBody defines body for UpdatePnlStructure for application/json ContentType.
 type UpdatePnlStructureJSONRequestBody = PnlStructureDraft
 
@@ -958,6 +1099,9 @@ type ServerInterface interface {
 	// ListTransactions Проводки среза с отборами, постранично
 	// (GET /api/transactions)
 	ListTransactions(c fiber.Ctx, params ListTransactionsParams) error
+	// ExportTransactions Проводки файлом Excel или PDF
+	// (GET /api/transactions/export)
+	ExportTransactions(c fiber.Ctx, params ExportTransactionsParams) error
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1533,6 +1677,106 @@ func (siw *ServerInterfaceWrapper) ListTransactions(c fiber.Ctx) error {
 	return handler(c)
 }
 
+// ExportTransactions operation middleware
+func (siw *ServerInterfaceWrapper) ExportTransactions(c fiber.Ctx) error {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportTransactionsParams
+
+	var query url.Values
+	query, err = url.ParseQuery(string(c.Request().URI().QueryString()))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for query string: %w", err).Error())
+	}
+
+	// ------------- Required query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "format", query, &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter format: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "fields" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", false, false, "fields", query, &params.Fields, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter fields: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", query, &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter from: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", query, &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter to: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "line" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "line", query, &params.Line, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter line: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "item" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", false, false, "item", query, &params.Item, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter item: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "sub_item" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", false, false, "sub_item", query, &params.SubItem, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter sub_item: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "division" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", false, false, "division", query, &params.Division, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter division: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "gaps" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "gaps", query, &params.Gaps, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter gaps: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "snapshot" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "snapshot", query, &params.Snapshot, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter snapshot: %w", err).Error())
+	}
+
+	handler := func(c fiber.Ctx) error {
+		return siw.Handler.ExportTransactions(c, params)
+	}
+
+	for i := len(siw.HandlerMiddlewares) - 1; i >= 0; i-- {
+		m := siw.HandlerMiddlewares[i]
+		next := handler
+		handler = func(c fiber.Ctx) error {
+			return m(c, next)
+		}
+	}
+
+	return handler(c)
+}
+
 // FiberServerOptions provides options for the Fiber server.
 type FiberServerOptions struct {
 	BaseURL            string
@@ -1569,6 +1813,8 @@ func RegisterHandlersWithOptions(router fiber.Router, si ServerInterface, option
 	router.Get(options.BaseURL+"/api/dashboard", wrapper.GetDashboard)
 
 	router.Get(options.BaseURL+"/api/transactions", wrapper.ListTransactions)
+
+	router.Get(options.BaseURL+"/api/transactions/export", wrapper.ExportTransactions)
 
 	router.Get(options.BaseURL+"/api/dictionaries", wrapper.GetDictionaries)
 
@@ -2500,6 +2746,91 @@ func (response ListTransactions404JSONResponse) VisitListTransactionsResponse(ct
 	return ctx.JSON(&response)
 }
 
+type ExportTransactionsRequestObject struct {
+	Params ExportTransactionsParams
+}
+
+type ExportTransactionsResponseObject interface {
+	VisitExportTransactionsResponse(ctx fiber.Ctx) error
+}
+
+type ExportTransactions200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportTransactions200ApplicationpdfResponse struct {
+	Body          io.Reader
+	Headers       ExportTransactions200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportTransactions200ApplicationpdfResponse) VisitExportTransactionsResponse(ctx fiber.Ctx) error {
+	if response.Headers.ContentDisposition != nil {
+		ctx.Response().Header.Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	ctx.Response().Header.Set("Content-Type", "application/pdf")
+	if response.ContentLength != 0 {
+		ctx.Response().Header.Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	ctx.Status(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(ctx.Response().BodyWriter(), response.Body)
+	return err
+}
+
+type ExportTransactions200ApplicationvndOpenxmlformatsOfficedocumentSpreadsheetmlSheetResponse struct {
+	Body          io.Reader
+	Headers       ExportTransactions200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportTransactions200ApplicationvndOpenxmlformatsOfficedocumentSpreadsheetmlSheetResponse) VisitExportTransactionsResponse(ctx fiber.Ctx) error {
+	if response.Headers.ContentDisposition != nil {
+		ctx.Response().Header.Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	ctx.Response().Header.Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	if response.ContentLength != 0 {
+		ctx.Response().Header.Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	ctx.Status(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(ctx.Response().BodyWriter(), response.Body)
+	return err
+}
+
+type ExportTransactions400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ExportTransactions400JSONResponse) VisitExportTransactionsResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(400)
+
+	return ctx.JSON(&response)
+}
+
+type ExportTransactions401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ExportTransactions401JSONResponse) VisitExportTransactionsResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(401)
+
+	return ctx.JSON(&response)
+}
+
+type ExportTransactions404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ExportTransactions404JSONResponse) VisitExportTransactionsResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(404)
+
+	return ctx.JSON(&response)
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListDivisions Подразделения — для выбора у руководителя отдела
@@ -2565,6 +2896,9 @@ type StrictServerInterface interface {
 	// ListTransactions Проводки среза с отборами, постранично
 	// (GET /api/transactions)
 	ListTransactions(ctx context.Context, request ListTransactionsRequestObject) (ListTransactionsResponseObject, error)
+	// ExportTransactions Проводки файлом Excel или PDF
+	// (GET /api/transactions/export)
+	ExportTransactions(ctx context.Context, request ExportTransactionsRequestObject) (ExportTransactionsResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx fiber.Ctx, args any) (any, error)
@@ -3159,6 +3493,33 @@ func (sh *strictHandler) ListTransactions(ctx fiber.Ctx, params ListTransactions
 		return err
 	} else if validResponse, ok := response.(ListTransactionsResponseObject); ok {
 		if err := validResponse.VisitListTransactionsResponse(ctx); err != nil {
+			return err
+		}
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// ExportTransactions operation middleware
+func (sh *strictHandler) ExportTransactions(ctx fiber.Ctx, params ExportTransactionsParams) error {
+	var request ExportTransactionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx fiber.Ctx, request interface{}) (interface{}, error) {
+		return sh.ssi.ExportTransactions(ctx.Context(), request.(ExportTransactionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportTransactions")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ExportTransactionsResponseObject); ok {
+		if err := validResponse.VisitExportTransactionsResponse(ctx); err != nil {
 			return err
 		}
 	} else if response != nil {

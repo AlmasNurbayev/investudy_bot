@@ -149,6 +149,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transactions/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Проводки файлом Excel или PDF
+         * @description Отборы и граница доступа — как у `/api/transactions`, но сразу все строки. В
+         *     Excel суммы — числа, даты — даты. В PDF колонки, не вошедшие в ширину листа,
+         *     идут следующим листом с теми же номерами строк.
+         */
+        get: operations["exportTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dictionaries": {
         parameters: {
             query?: never;
@@ -578,6 +600,11 @@ export interface components {
             sum_cost?: components["schemas"]["Money"] | null;
             sum_return?: components["schemas"]["Money"] | null;
         };
+        /**
+         * @description Колонка проводки — имя поля в `Transaction`.
+         * @enum {string}
+         */
+        TransactionField: "date" | "period" | "sum_dash" | "division" | "item" | "sub_item" | "sender" | "description" | "comment2" | "bank" | "organization" | "num_oper" | "type_oper" | "fin_type" | "vid" | "debet" | "credit" | "debet_val" | "credit_val" | "ex_rate" | "sum_revenue" | "sum_cost" | "sum_return" | "comment1";
         TransactionsTotal: {
             /** Format: int64 */
             count: number;
@@ -1131,6 +1158,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransactionPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    exportTransactions: {
+        parameters: {
+            query: {
+                format: "xlsx" | "pdf";
+                /** @description Колонки через запятую, без него — все. Порядок колонок в файле постоянный. */
+                fields?: components["schemas"]["TransactionField"][];
+                /** @description Как в `/api/transactions`. */
+                from?: string;
+                /** @description Как в `/api/transactions`. */
+                to?: string;
+                /** @description Как в `/api/transactions`. */
+                line?: string;
+                /** @description Как в `/api/transactions`. */
+                item?: components["schemas"]["IDs"];
+                /** @description Как в `/api/transactions`. */
+                sub_item?: components["schemas"]["IDs"];
+                /** @description Как в `/api/transactions`. */
+                division?: components["schemas"]["IDs"];
+                /** @description Как в `/api/transactions`. */
+                gaps?: boolean;
+                /** @description Как в `/api/transactions`. */
+                snapshot?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Файл */
+            200: {
+                headers: {
+                    /** @description Имя файла. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "application/pdf": string;
                 };
             };
             400: components["responses"]["BadRequest"];

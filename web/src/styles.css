@@ -312,6 +312,20 @@ code {
   margin-top: 0;
 }
 
+/* Итог слева, выгрузка справа. */
+.tx-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-sm);
+  margin-bottom: var(--inv-space-md);
+}
+
+.tx-summary p {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
 /* Таблица проводок — на странице и в окне ячейки: шапка видна, прокручиваются строки. */
 .tx-table {
   max-height: 70vh;

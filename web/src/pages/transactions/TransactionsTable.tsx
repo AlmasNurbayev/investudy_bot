@@ -1,6 +1,6 @@
 import type { Transaction } from '@/api'
 
-import { COLUMNS, REQUIRED_COLUMNS, type Column } from './columns'
+import { REQUIRED_COLUMNS, shownColumns, type Column } from './columns'
 
 const cellClass = { amount: 'pnl-amount', day: 'pnl-nowrap', text: 'pnl-text', wide: 'pnl-text tx-wide' }
 
@@ -13,7 +13,7 @@ export function TransactionsTable({ rows, columns, loading, gaps }: {
   gaps?: boolean
 }) {
   const required = gaps ? REQUIRED_COLUMNS : []
-  const shown = COLUMNS.filter((c) => columns.includes(c.id) || required.includes(c.id))
+  const shown = shownColumns(columns, gaps)
 
   return (
     <div className="ui-table-wrap tx-table" aria-busy={loading}>

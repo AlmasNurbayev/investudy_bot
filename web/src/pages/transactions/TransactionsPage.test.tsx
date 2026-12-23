@@ -1,11 +1,14 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 
 import type { Dictionaries, Me, Transaction } from '@/api'
-import { admin, mockApi, renderApp } from '@/testing'
+import { saveFile } from '@/download'
+import { admin, mockApi, renderApp, type Reply } from '@/testing'
 
 import TransactionsPage from './TransactionsPage'
+
+vi.mock('@/download', () => ({ saveFile: vi.fn<(file: Blob, name: string) => void>() }))
 
 const snapshot = { id: 4, taken_at: '2026-03-05T04:00:00Z', stale: false }
 const dictionaries: Dictionaries = {
@@ -20,7 +23,7 @@ const tx = (id: number): Transaction => ({
   id, period: '2026-02-01', date: '2026-02-17', sum_dash: '-1234.50', sender: `ИП ${id}`, item: { id: 5, name: 'произв. расходы' }, ex_rate: '450.50000000',
 })
 
-function open(path: string, { me = admin, dicts = dictionaries, rows = [tx(1)] }: { me?: Me; dicts?: Dictionaries; rows?: Transaction[] } = {}) {
+function open(path: string, { me = admin, dicts = dictionaries, rows = [tx(1)], file }: { me?: Me; dicts?: Dictionaries; rows?: Transaction[]; file?: (query: string) => Reply } = {}) {
   const sent: string[] = []
   mockApi({
     'GET /api/transactions': (req) => {
@@ -32,6 +35,7 @@ function open(path: string, { me = admin, dicts = dictionaries, rows = [tx(1)] }
         : { status: 200, body: { ...page, items: rows, total: { count: rows.length && 1002, sum_dash: '-2469.00' }, next_cursor: rows.length ? 'next' : undefined } }
     },
     'GET /api/dictionaries': () => ({ status: 200, body: dicts }),
+    'GET /api/transactions/export': (req) => file!(decodeURIComponent(new URL(req.url).search)),
     'GET /api/snapshots': () => ({ status: 200, body: { items: [{ id: 4, taken_at: snapshot.taken_at, row_count: 10 }] } }),
   })
   renderApp(<TransactionsPage me={me} />, path)
@@ -130,4 +134,30 @@ it('«Только кривые данные»: пропуски помечен�
 
   await user.click(toggle)
   await waitFor(() => expect(sent.at(-1)).not.toMatch(/gaps/))
+})
+
+it('файл — с отборами и колонками таблицы; ошибка сервера видна', async () => {
+  const asked: string[] = []
+  const { user } = open('/transactions?from=2026-02&item=5&gaps=1', {
+    file: (query) => {
+      asked.push(query)
+      return query.includes('pdf') ? { status: 504, body: { message: 'Запрос выполнялся слишком долго' } } : { status: 200, body: 'файл' }
+    },
+  })
+  await screen.findByText('ИП 1')
+
+  await user.click(screen.getByRole('button', { name: 'Скачать Excel' }))
+  await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1))
+  // Заголовка с именем в ответе теста нет — остаётся запасное.
+  expect(vi.mocked(saveFile).mock.calls[0]![1]).toBe('provodki.xlsx')
+  expect(asked[0]).toMatch(/from=2026-02-01&to=2026-03-01/)
+  expect(asked[0]).toMatch(/item=5/)
+  // «Период» обычно скрыт, но при отборе пропусков стоит в таблице — значит, и в файле.
+  expect(asked[0]).toMatch(/fields=date,period,sum_dash,division,item,sub_item,sender,description,comment2,bank,organization/)
+  expect(asked[0]).not.toMatch(/limit|cursor/)
+
+  await user.click(screen.getByRole('button', { name: 'Скачать PDF' }))
+  await waitFor(() => expect(asked).toHaveLength(2))
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Скачать PDF' }).disabled).toBe(false))
+  expect(saveFile).toHaveBeenCalledTimes(1)
 })

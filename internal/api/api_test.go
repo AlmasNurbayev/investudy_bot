@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/guregu/null/v6"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/xuri/excelize/v2"
 	"go.yaml.in/yaml/v3"
 
 	apispec "investudy_bot/api"
@@ -325,7 +327,7 @@ func TestPnlPolicyPerRole(t *testing.T) {
 		}
 
 		for _, n := range *l.Children {
-			if n.Dim == oas.Division && (n.Id == nil || int64(*n.Id) != e.sales) {
+			if n.Dim == oas.PnlDimDivision && (n.Id == nil || int64(*n.Id) != e.sales) {
 				t.Errorf("руководитель видит чужое подразделение %q в %s", n.Name, l.Code)
 			}
 		}
@@ -748,6 +750,11 @@ func TestExternalSpecMatchesTokenAccess(t *testing.T) {
 
 	status := func(op string) int {
 		method, path, _ := strings.Cut(op, " ")
+		// Единственная ручка с обязательным параметром.
+		if strings.HasSuffix(path, "/export") {
+			path += "?format=xlsx"
+		}
+
 		return e.bearer(method, strings.ReplaceAll(path, "{id}", "1"), authorization).StatusCode
 	}
 
@@ -1427,5 +1434,54 @@ func TestPnlStructureEdit(t *testing.T) {
 	d.Version, d.Lines = saved.Version, saved.Lines[1:]
 	if code := e.do(http.MethodPut, path, cookie, d).StatusCode; code != http.StatusBadRequest {
 		t.Errorf("удаление защищённой строки: %d, ждали 400", code)
+	}
+}
+
+// Файл режет та же граница, что и таблицу, и в нём все строки, а не страница.
+func TestTransactionsExport(t *testing.T) {
+	e := setup(t)
+	e.user("cfo", access.CFO, 0, false)
+	e.user("head", access.DivisionHead, e.sales, false)
+
+	get := func(login, query string) *http.Response {
+		return e.do(http.MethodGet, "/api/transactions/export?"+query, e.login(login), nil)
+	}
+
+	for login, want := range map[string]string{
+		"cfo":  "[[Сумма Статья] [1,000.00 доходы] [700.00 доходы] [-300.00 произв. расходы] [-200.00 произв. расходы] [-50.00 админ. расходы] [20.00 прочие доходы] [-100.00 дивиденды] [5.00 новая статья] [400.00 перевод]]",
+		"head": "[[Сумма Статья] [1,000.00 доходы] [-300.00 произв. расходы]]",
+	} {
+		resp := get(login, march+"&format=xlsx&fields=item,sum_dash")
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d %s", login, resp.StatusCode, read(resp))
+		}
+		if d := resp.Header.Get("Content-Disposition"); d != `attachment; filename="provodki_2026-03-01_2026-03-31.xlsx"` {
+			t.Errorf("имя файла: %s", d)
+		}
+
+		f, err := excelize.OpenReader(strings.NewReader(read(resp)))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		rows, err := f.GetRows("Проводки")
+		if err != nil || fmt.Sprint(rows) != want {
+			t.Errorf("%s: %v, ждали %s (%v)", login, rows, want, err)
+		}
+	}
+
+	resp := get("head", march+"&format=pdf&item=0,999999&gaps=true")
+	if body := read(resp); resp.StatusCode != http.StatusOK || !strings.HasPrefix(body, "%PDF") || resp.Header.Get("Content-Type") != "application/pdf" {
+		t.Errorf("pdf: %d %.40q", resp.StatusCode, body)
+	}
+
+	for query, status := range map[string]int{
+		march: http.StatusBadRequest, "format=doc": http.StatusBadRequest, "format=pdf&fields=secret": http.StatusBadRequest,
+		"format=pdf&from=2026-03-01": http.StatusBadRequest, "format=pdf&line=99": http.StatusBadRequest,
+		"format=xlsx&snapshot=999999": http.StatusNotFound,
+	} {
+		if resp := get("cfo", query); resp.StatusCode != status {
+			t.Errorf("%s: %d, ждали %d", query, resp.StatusCode, status)
+		}
 	}
 }

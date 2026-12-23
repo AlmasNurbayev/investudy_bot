@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"iter"
 	"slices"
 	"time"
 
@@ -242,4 +243,44 @@ func sorted(set map[model.Ref]bool) []model.Ref {
 	slices.SortFunc(out, func(a, b model.Ref) int { return cmp.Compare(a.Name, b.Name) })
 
 	return out
+}
+
+// exportPage — строк в одном чтении выгрузки.
+const exportPage = 1000
+
+// Export — все проводки под отборами: первая страница с итогом и обход всех строк.
+//
+// Обход — теми же страницами, что и таблица, поэтому граница доступа и отборы у
+// файла и таблицы одни, а срез с периодом держит курсор.
+func (s *Service) Export(
+	ctx context.Context, policy access.Policy, q TransactionQuery, now time.Time,
+) (Transactions, iter.Seq2[model.Transaction, error], error) {
+	q.Limit = exportPage
+
+	first, err := s.Transactions(ctx, policy, q, now)
+	if err != nil {
+		return Transactions{}, nil, err
+	}
+
+	return first, func(yield func(model.Transaction, error) bool) {
+		for page := first; ; {
+			for _, t := range page.Rows {
+				if !yield(t, nil) {
+					return
+				}
+			}
+
+			if page.NextCursor == "" {
+				return
+			}
+
+			q.Cursor = page.NextCursor
+
+			var err error
+			if page, err = s.Transactions(ctx, policy, q, now); err != nil {
+				yield(model.Transaction{}, err)
+				return
+			}
+		}
+	}, nil
 }

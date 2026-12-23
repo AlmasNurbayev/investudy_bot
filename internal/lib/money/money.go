@@ -26,6 +26,22 @@ func Format(n pgtype.Numeric) string {
 	return sign + groups(whole) + "," + frac
 }
 
+// FormatDecimal печатает сумму, пришедшую из базы текстом: «-1234567.89» →
+// «−1 234 567,89». Пустая остаётся пустой.
+func FormatDecimal(s string) string {
+	if s == "" {
+		return ""
+	}
+
+	sign := ""
+	if strings.HasPrefix(s, "-") {
+		sign, s = "−", s[1:]
+	}
+	whole, frac, _ := strings.Cut(s, ".")
+
+	return sign + groups(whole) + "," + (frac + "00")[:2]
+}
+
 // Decimal печатает NUMERIC десятичной строкой для JSON: «-1234567.89».
 //
 // Строкой, а не числом: NUMERIC(17,2) упирается в границу точности Number

@@ -279,6 +279,104 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/transactions/export:
+    get:
+      operationId: exportTransactions
+      summary: Проводки файлом Excel или PDF
+      description: |
+        Отборы и граница доступа — как у `/api/transactions`, но сразу все строки. В
+        Excel суммы — числа, даты — даты. В PDF колонки, не вошедшие в ширину листа,
+        идут следующим листом с теми же номерами строк.
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [xlsx, pdf]
+        - name: fields
+          in: query
+          description: Колонки через запятую, без него — все. Порядок колонок в файле постоянный.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/TransactionField'
+        - name: from
+          in: query
+          description: Как в `/api/transactions`.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: Как в `/api/transactions`.
+          schema:
+            type: string
+            format: date
+        - name: line
+          in: query
+          description: Как в `/api/transactions`.
+          schema:
+            type: string
+        - name: item
+          in: query
+          description: Как в `/api/transactions`.
+          style: form
+          explode: false
+          schema:
+            $ref: '#/components/schemas/IDs'
+        - name: sub_item
+          in: query
+          description: Как в `/api/transactions`.
+          style: form
+          explode: false
+          schema:
+            $ref: '#/components/schemas/IDs'
+        - name: division
+          in: query
+          description: Как в `/api/transactions`.
+          style: form
+          explode: false
+          schema:
+            $ref: '#/components/schemas/IDs'
+        - name: gaps
+          in: query
+          description: Как в `/api/transactions`.
+          schema:
+            type: boolean
+            default: false
+        - name: snapshot
+          in: query
+          description: Как в `/api/transactions`.
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Файл
+          headers:
+            Content-Disposition:
+              description: Имя файла.
+              schema:
+                type: string
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/dictionaries:
     get:
       operationId: getDictionaries
@@ -1066,6 +1164,35 @@ components:
           allOf:
             - $ref: '#/components/schemas/Money'
           nullable: true
+
+    TransactionField:
+      description: Колонка проводки — имя поля в `Transaction`.
+      type: string
+      enum:
+        - date
+        - period
+        - sum_dash
+        - division
+        - item
+        - sub_item
+        - sender
+        - description
+        - comment2
+        - bank
+        - organization
+        - num_oper
+        - type_oper
+        - fin_type
+        - vid
+        - debet
+        - credit
+        - debet_val
+        - credit_val
+        - ex_rate
+        - sum_revenue
+        - sum_cost
+        - sum_return
+        - comment1
 
     TransactionsTotal:
       type: object

@@ -32,26 +32,15 @@ func (h *Handler) ListTransactions(ctx context.Context, req oas.ListTransactions
 	}
 
 	p := req.Params
-	q := report.TransactionQuery{
-		SnapshotID: deref(p.Snapshot),
-		Filter: model.TransactionFilter{
-			ItemIDs: deref(p.Item), SubItemIDs: deref(p.SubItem), DivisionIDs: deref(p.Division),
-			Gaps: deref(p.Gaps),
-		},
-		Line:   deref(p.Line),
-		Cursor: deref(p.Cursor),
-		Limit:  defaultPageRows,
+
+	q, msg := transactionQuery(p.From, p.To, model.TransactionFilter{
+		ItemIDs: deref(p.Item), SubItemIDs: deref(p.SubItem), DivisionIDs: deref(p.Division), Gaps: deref(p.Gaps),
+	}, p.Line, p.Snapshot)
+	if msg != "" {
+		return bad(msg)
 	}
 
-	if (p.From == nil) != (p.To == nil) {
-		return bad("from и to задаются вместе")
-	}
-	if p.From != nil {
-		q.Filter.From, q.Filter.To = p.From.Time, p.To.Time
-		if !q.Filter.From.Before(q.Filter.To) {
-			return bad("from должен быть раньше to: to в период не входит")
-		}
-	}
+	q.Cursor, q.Limit = deref(p.Cursor), defaultPageRows
 
 	if p.Limit != nil {
 		if q.Limit = *p.Limit; q.Limit < 1 || q.Limit > maxPageRows {
@@ -87,6 +76,23 @@ func (h *Handler) ListTransactions(ctx context.Context, req oas.ListTransactions
 	}
 
 	return out, nil
+}
+
+// transactionQuery — отборы, общие для таблицы и файла. Второе значение — что не так.
+func transactionQuery(
+	from, to *openapi_types.Date, f model.TransactionFilter, line *string, snapshotID *int64,
+) (report.TransactionQuery, string) {
+	if (from == nil) != (to == nil) {
+		return report.TransactionQuery{}, "from и to задаются вместе"
+	}
+	if from != nil {
+		f.From, f.To = from.Time, to.Time
+		if !f.From.Before(f.To) {
+			return report.TransactionQuery{}, "from должен быть раньше to: to в период не входит"
+		}
+	}
+
+	return report.TransactionQuery{SnapshotID: deref(snapshotID), Filter: f, Line: deref(line)}, ""
 }
 
 func (h *Handler) GetDictionaries(ctx context.Context, req oas.GetDictionariesRequestObject) (oas.GetDictionariesResponseObject, error) {

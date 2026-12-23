@@ -1,10 +1,11 @@
 // Колонки таблицы проводок. Названия — как в листе ДДС, где там не двусмысленно («Тип» там два).
-import type { Transaction } from '@/api'
+// Файл выгрузки собирает сервер, со своим списком: internal/export/columns.go. Менять вместе.
+import type { Transaction, TransactionField } from '@/api'
 import { formatDay } from '@/format'
 import { formatMoney } from '@/money'
 
 export interface Column {
-  id: string
+  id: TransactionField
   title: string
   kind?: 'amount' | 'day' | 'text' | 'wide'
   value: (t: Transaction) => string | null | undefined
@@ -41,14 +42,19 @@ export const COLUMNS: readonly Column[] = [
   { id: 'comment1', title: 'Учёт', kind: 'text', value: (t) => t.comment1 },
 ]
 
-export const DEFAULT_COLUMNS: readonly string[] = [
+export const DEFAULT_COLUMNS: readonly TransactionField[] = [
   'date', 'sum_dash', 'division', 'item', 'sub_item', 'sender', 'description', 'comment2', 'bank', 'organization',
 ]
 
 /** Без этих значений проводка — «кривая»: тот же набор, что у отбора gaps в API. */
-export const REQUIRED_COLUMNS: readonly string[] = ['date', 'period', 'division']
+export const REQUIRED_COLUMNS: readonly TransactionField[] = ['date', 'period', 'division']
 
 const STORAGE_KEY = 'transactions.columns'
+
+/** Выбранные колонки, а при отборе пропусков — и те, где пропуски ищут. Порядок всегда один. */
+export function shownColumns(ids: readonly string[], gaps?: boolean): Column[] {
+  return COLUMNS.filter((c) => ids.includes(c.id) || (gaps && REQUIRED_COLUMNS.includes(c.id)))
+}
 
 /** Набор колонок — привычка человека, а не часть отчёта: хранится в браузере, а не в адресе. */
 export function loadColumns(): string[] {
