@@ -119,6 +119,21 @@ func (e Role) Valid() bool {
 	}
 }
 
+// AuthSettings defines model for AuthSettings.
+type AuthSettings struct {
+	// LoginMaxFailures Неудачных входов подряд, после которых вход запирается.
+	LoginMaxFailures int `json:"login_max_failures"`
+
+	// LoginWindowMinutes Окно подсчёта неудач и срок запрета, минут.
+	LoginWindowMinutes int `json:"login_window_minutes"`
+
+	// MinPasswordLength Минимальная длина нового пароля.
+	MinPasswordLength int `json:"min_password_length"`
+
+	// SessionTtlDays Скользящий срок сессии, дней.
+	SessionTtlDays int `json:"session_ttl_days"`
+}
+
 // Column defines model for Column.
 type Column struct {
 	// Closed Период закрыт: после его конца прошёл срок закрытия (настройка
@@ -321,6 +336,15 @@ type PnlReport struct {
 	Unmapped *[]PnlUnmapped `json:"unmapped,omitempty"`
 }
 
+// PnlSettings defines model for PnlSettings.
+type PnlSettings struct {
+	// DefaultMonths Сколько месяцев показывать, когда колонки не выбраны.
+	DefaultMonths int `json:"default_months"`
+
+	// MaxColumns Потолок колонок одного отчёта.
+	MaxColumns int `json:"max_columns"`
+}
+
 // PnlUnmapped defines model for PnlUnmapped.
 type PnlUnmapped struct {
 	// Item Пустая строка — проводки без статьи.
@@ -339,6 +363,34 @@ type Ref struct {
 
 // Role defines model for Role.
 type Role string
+
+// Settings defines model for Settings.
+type Settings struct {
+	Auth AuthSettings `json:"auth"`
+
+	// ClosingDays Через сколько дней после конца период считается закрытым; 0 — сразу.
+	ClosingDays int `json:"closing_days"`
+
+	// Items Все статьи; отмеченные не входят в сводку бота `/closed_reports`.
+	Items []SettingsItem `json:"items"`
+	Pnl   PnlSettings    `json:"pnl"`
+}
+
+// SettingsItem defines model for SettingsItem.
+type SettingsItem struct {
+	Excluded bool   `json:"excluded"`
+	Name     string `json:"name"`
+}
+
+// SettingsPatch defines model for SettingsPatch.
+type SettingsPatch struct {
+	Auth        *AuthSettings `json:"auth,omitempty"`
+	ClosingDays *int          `json:"closing_days,omitempty"`
+
+	// ExcludedItems Имена статей из `items`, весь список целиком.
+	ExcludedItems *[]string    `json:"excluded_items,omitempty"`
+	Pnl           *PnlSettings `json:"pnl,omitempty"`
+}
 
 // Snapshot defines model for Snapshot.
 type Snapshot struct {
@@ -577,6 +629,9 @@ type ListTransactionsParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// UpdateSettingsJSONRequestBody defines body for UpdateSettings for application/json ContentType.
+type UpdateSettingsJSONRequestBody = SettingsPatch
+
 // CreateTokenJSONRequestBody defines body for CreateToken for application/json ContentType.
 type CreateTokenJSONRequestBody = TokenCreate
 
@@ -597,6 +652,12 @@ type ServerInterface interface {
 	// ListDivisions Подразделения — для выбора у руководителя отдела
 	// (GET /api/admin/divisions)
 	ListDivisions(c fiber.Ctx) error
+	// GetSettings Настройки (только администратор)
+	// (GET /api/admin/settings)
+	GetSettings(c fiber.Ctx) error
+	// UpdateSettings Изменить настройки (только администратор)
+	// (PATCH /api/admin/settings)
+	UpdateSettings(c fiber.Ctx) error
 	// ListTokens Токены сторонних сервисов (только администратор)
 	// (GET /api/admin/tokens)
 	ListTokens(c fiber.Ctx) error
@@ -658,6 +719,42 @@ func (siw *ServerInterfaceWrapper) ListDivisions(c fiber.Ctx) error {
 
 	handler := func(c fiber.Ctx) error {
 		return siw.Handler.ListDivisions(c)
+	}
+
+	for i := len(siw.HandlerMiddlewares) - 1; i >= 0; i-- {
+		m := siw.HandlerMiddlewares[i]
+		next := handler
+		handler = func(c fiber.Ctx) error {
+			return m(c, next)
+		}
+	}
+
+	return handler(c)
+}
+
+// GetSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetSettings(c fiber.Ctx) error {
+
+	handler := func(c fiber.Ctx) error {
+		return siw.Handler.GetSettings(c)
+	}
+
+	for i := len(siw.HandlerMiddlewares) - 1; i >= 0; i-- {
+		m := siw.HandlerMiddlewares[i]
+		next := handler
+		handler = func(c fiber.Ctx) error {
+			return m(c, next)
+		}
+	}
+
+	return handler(c)
+}
+
+// UpdateSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSettings(c fiber.Ctx) error {
+
+	handler := func(c fiber.Ctx) error {
+		return siw.Handler.UpdateSettings(c)
 	}
 
 	for i := len(siw.HandlerMiddlewares) - 1; i >= 0; i-- {
@@ -1169,6 +1266,10 @@ func RegisterHandlersWithOptions(router fiber.Router, si ServerInterface, option
 
 	router.Get(options.BaseURL+"/api/admin/divisions", wrapper.ListDivisions)
 
+	router.Get(options.BaseURL+"/api/admin/settings", wrapper.GetSettings)
+
+	router.Patch(options.BaseURL+"/api/admin/settings", wrapper.UpdateSettings)
+
 	router.Get(options.BaseURL+"/api/admin/tokens", wrapper.ListTokens)
 
 	router.Post(options.BaseURL+"/api/admin/tokens", wrapper.CreateToken)
@@ -1215,6 +1316,84 @@ func (response ListDivisions401JSONResponse) VisitListDivisionsResponse(ctx fibe
 type ListDivisions403JSONResponse struct{ ForbiddenJSONResponse }
 
 func (response ListDivisions403JSONResponse) VisitListDivisionsResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(403)
+
+	return ctx.JSON(&response)
+}
+
+type GetSettingsRequestObject struct {
+}
+
+type GetSettingsResponseObject interface {
+	VisitGetSettingsResponse(ctx fiber.Ctx) error
+}
+
+type GetSettings200JSONResponse Settings
+
+func (response GetSettings200JSONResponse) VisitGetSettingsResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(200)
+
+	return ctx.JSON(&response)
+}
+
+type GetSettings401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetSettings401JSONResponse) VisitGetSettingsResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(401)
+
+	return ctx.JSON(&response)
+}
+
+type GetSettings403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetSettings403JSONResponse) VisitGetSettingsResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(403)
+
+	return ctx.JSON(&response)
+}
+
+type UpdateSettingsRequestObject struct {
+	Body *UpdateSettingsJSONRequestBody
+}
+
+type UpdateSettingsResponseObject interface {
+	VisitUpdateSettingsResponse(ctx fiber.Ctx) error
+}
+
+type UpdateSettings200JSONResponse Settings
+
+func (response UpdateSettings200JSONResponse) VisitUpdateSettingsResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(200)
+
+	return ctx.JSON(&response)
+}
+
+type UpdateSettings400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateSettings400JSONResponse) VisitUpdateSettingsResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(400)
+
+	return ctx.JSON(&response)
+}
+
+type UpdateSettings401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateSettings401JSONResponse) VisitUpdateSettingsResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(401)
+
+	return ctx.JSON(&response)
+}
+
+type UpdateSettings403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateSettings403JSONResponse) VisitUpdateSettingsResponse(ctx fiber.Ctx) error {
 	ctx.Response().Header.Set("Content-Type", "application/json")
 	ctx.Status(403)
 
@@ -1864,6 +2043,12 @@ type StrictServerInterface interface {
 	// ListDivisions Подразделения — для выбора у руководителя отдела
 	// (GET /api/admin/divisions)
 	ListDivisions(ctx context.Context, request ListDivisionsRequestObject) (ListDivisionsResponseObject, error)
+	// GetSettings Настройки (только администратор)
+	// (GET /api/admin/settings)
+	GetSettings(ctx context.Context, request GetSettingsRequestObject) (GetSettingsResponseObject, error)
+	// UpdateSettings Изменить настройки (только администратор)
+	// (PATCH /api/admin/settings)
+	UpdateSettings(ctx context.Context, request UpdateSettingsRequestObject) (UpdateSettingsResponseObject, error)
 	// ListTokens Токены сторонних сервисов (только администратор)
 	// (GET /api/admin/tokens)
 	ListTokens(ctx context.Context, request ListTokensRequestObject) (ListTokensResponseObject, error)
@@ -1941,6 +2126,62 @@ func (sh *strictHandler) ListDivisions(ctx fiber.Ctx) error {
 		return err
 	} else if validResponse, ok := response.(ListDivisionsResponseObject); ok {
 		if err := validResponse.VisitListDivisionsResponse(ctx); err != nil {
+			return err
+		}
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetSettings operation middleware
+func (sh *strictHandler) GetSettings(ctx fiber.Ctx) error {
+	var request GetSettingsRequestObject
+
+	handler := func(ctx fiber.Ctx, request interface{}) (interface{}, error) {
+		return sh.ssi.GetSettings(ctx.Context(), request.(GetSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSettings")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetSettingsResponseObject); ok {
+		if err := validResponse.VisitGetSettingsResponse(ctx); err != nil {
+			return err
+		}
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// UpdateSettings operation middleware
+func (sh *strictHandler) UpdateSettings(ctx fiber.Ctx) error {
+	var request UpdateSettingsRequestObject
+
+	var body UpdateSettingsJSONRequestBody
+	if err := ctx.Bind().Body(&body); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	request.Body = &body
+
+	handler := func(ctx fiber.Ctx, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateSettings(ctx.Context(), request.(UpdateSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateSettings")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(UpdateSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateSettingsResponse(ctx); err != nil {
 			return err
 		}
 	} else if response != nil {

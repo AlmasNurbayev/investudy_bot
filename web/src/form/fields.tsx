@@ -51,11 +51,13 @@ function Help({ hint, error }: { hint?: ReactNode; error?: string }) {
   )
 }
 
-export function TextField<T extends FieldValues>({ control, name, label, hint, required, autoComplete, type = 'text', min }: FieldProps<T> & {
+export function TextField<T extends FieldValues>({ control, name, label, hint, required, autoComplete, type = 'text', min, inputMode }: FieldProps<T> & {
   autoComplete?: string
   type?: 'text' | 'date' | 'password'
   /** Нижняя граница для type="date". */
   min?: string
+  /** Клавиатура на телефоне. */
+  inputMode?: 'numeric'
 }) {
   const { field, fieldState } = useController({ control, name })
   const [visible, setVisible] = useState(false)
@@ -72,6 +74,7 @@ export function TextField<T extends FieldValues>({ control, name, label, hint, r
       isRequired={required}
       validationBehavior="aria"
       autoComplete={autoComplete}
+      inputMode={inputMode}
       type={type === 'password' && visible ? 'text' : type}
     >
       <Caption label={label} required={required} />

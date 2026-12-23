@@ -21,6 +21,8 @@ export type PnlNode = Schemas['PnlNode']
 export type Dashboard = Schemas['Dashboard']
 export type DashboardYear = Schemas['DashboardYear']
 export type DashboardSeries = Schemas['DashboardSeries']
+export type Settings = Schemas['Settings']
+export type SettingsPatch = Schemas['SettingsPatch']
 export type Transaction = Schemas['Transaction']
 
 export const api = createClient<paths>({

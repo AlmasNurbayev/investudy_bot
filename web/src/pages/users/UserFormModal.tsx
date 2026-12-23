@@ -99,7 +99,7 @@ export function UserFormModal({ user, me, onClose }: { user?: User; me: Me; onCl
           control={control}
           name="isAdmin"
           label="Администратор"
-          hint={self ? 'Снять права администратора с себя нельзя' : 'Пользователи и токены. На глубину отчёта не влияет'}
+          hint={self ? 'Снять права администратора с себя нельзя' : 'Пользователи, токены и настройки. На глубину отчёта не влияет'}
           disabled={self}
         />
         {error && <ErrorAlert error={error} />}

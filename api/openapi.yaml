@@ -428,6 +428,52 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/admin/settings:
+    get:
+      operationId: getSettings
+      security:
+        - cookieAuth: []
+      summary: Настройки (только администратор)
+      description: Действующие значения, включая подставленные вместо незаданных.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      operationId: updateSettings
+      security:
+        - cookieAuth: []
+      summary: Изменить настройки (только администратор)
+      description: |
+        Присланный раздел заменяется целиком, остальные не меняются. Действует со
+        следующего запроса, без перезапуска. Границы значений проверяет сервер.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsPatch'
+      responses:
+        '200':
+          description: Сохранено; в ответе все настройки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/admin/tokens:
     get:
       operationId: listTokens
@@ -1197,6 +1243,75 @@ components:
               description: Обязателен, если задан login.
               type: string
               nullable: true
+
+    Settings:
+      type: object
+      required: [closing_days, pnl, auth, items]
+      properties:
+        closing_days:
+          description: Через сколько дней после конца период считается закрытым; 0 — сразу.
+          type: integer
+        pnl:
+          $ref: '#/components/schemas/PnlSettings'
+        auth:
+          $ref: '#/components/schemas/AuthSettings'
+        items:
+          description: Все статьи; отмеченные не входят в сводку бота `/closed_reports`.
+          type: array
+          items:
+            $ref: '#/components/schemas/SettingsItem'
+
+    SettingsPatch:
+      type: object
+      properties:
+        closing_days:
+          type: integer
+        pnl:
+          $ref: '#/components/schemas/PnlSettings'
+        auth:
+          $ref: '#/components/schemas/AuthSettings'
+        excluded_items:
+          description: Имена статей из `items`, весь список целиком.
+          type: array
+          items:
+            type: string
+
+    PnlSettings:
+      type: object
+      required: [default_months, max_columns]
+      properties:
+        default_months:
+          description: Сколько месяцев показывать, когда колонки не выбраны.
+          type: integer
+        max_columns:
+          description: Потолок колонок одного отчёта.
+          type: integer
+
+    AuthSettings:
+      type: object
+      required: [session_ttl_days, login_max_failures, login_window_minutes, min_password_length]
+      properties:
+        session_ttl_days:
+          description: Скользящий срок сессии, дней.
+          type: integer
+        login_max_failures:
+          description: Неудачных входов подряд, после которых вход запирается.
+          type: integer
+        login_window_minutes:
+          description: Окно подсчёта неудач и срок запрета, минут.
+          type: integer
+        min_password_length:
+          description: Минимальная длина нового пароля.
+          type: integer
+
+    SettingsItem:
+      type: object
+      required: [name, excluded]
+      properties:
+        name:
+          type: string
+        excluded:
+          type: boolean
 
     PasswordSet:
       type: object

@@ -42,8 +42,6 @@ code {
 
 .app-brand {
   padding: 0 var(--inv-space-lg);
-  font-size: var(--inv-font-size-lg);
-  font-weight: 600;
 }
 
 .app-header {
@@ -480,4 +478,28 @@ code {
   .dash {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* --- Настройки --- */
+.settings-section {
+  padding-top: var(--inv-space-lg);
+  margin-top: var(--inv-space-lg);
+  border-top: 1px solid var(--inv-color-border);
+}
+
+.settings-section__title {
+  margin: 0 0 var(--inv-space-md);
+  font-size: var(--inv-font-size-lg);
+}
+
+.settings-section__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  column-gap: var(--inv-space-lg);
+}
+
+.settings-section .ui-checkboxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  margin-bottom: var(--inv-space-md);
 }

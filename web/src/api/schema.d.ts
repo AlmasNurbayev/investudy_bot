@@ -247,6 +247,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Настройки (только администратор)
+         * @description Действующие значения, включая подставленные вместо незаданных.
+         */
+        get: operations["getSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Изменить настройки (только администратор)
+         * @description Присланный раздел заменяется целиком, остальные не меняются. Действует со
+         *     следующего запроса, без перезапуска. Границы значений проверяет сервер.
+         */
+        patch: operations["updateSettings"];
+        trace?: never;
+    };
     "/api/admin/tokens": {
         parameters: {
             query?: never;
@@ -638,6 +663,41 @@ export interface components {
         UserCreate: components["schemas"]["UserUpdate"] & {
             /** @description Обязателен, если задан login. */
             password?: string | null;
+        };
+        Settings: {
+            /** @description Через сколько дней после конца период считается закрытым; 0 — сразу. */
+            closing_days: number;
+            pnl: components["schemas"]["PnlSettings"];
+            auth: components["schemas"]["AuthSettings"];
+            /** @description Все статьи; отмеченные не входят в сводку бота `/closed_reports`. */
+            items: components["schemas"]["SettingsItem"][];
+        };
+        SettingsPatch: {
+            closing_days?: number;
+            pnl?: components["schemas"]["PnlSettings"];
+            auth?: components["schemas"]["AuthSettings"];
+            /** @description Имена статей из `items`, весь список целиком. */
+            excluded_items?: string[];
+        };
+        PnlSettings: {
+            /** @description Сколько месяцев показывать, когда колонки не выбраны. */
+            default_months: number;
+            /** @description Потолок колонок одного отчёта. */
+            max_columns: number;
+        };
+        AuthSettings: {
+            /** @description Скользящий срок сессии, дней. */
+            session_ttl_days: number;
+            /** @description Неудачных входов подряд, после которых вход запирается. */
+            login_max_failures: number;
+            /** @description Окно подсчёта неудач и срок запрета, минут. */
+            login_window_minutes: number;
+            /** @description Минимальная длина нового пароля. */
+            min_password_length: number;
+        };
+        SettingsItem: {
+            name: string;
+            excluded: boolean;
         };
         PasswordSet: {
             password: string;
@@ -1059,6 +1119,55 @@ export interface operations {
                     "application/json": components["schemas"]["Ref"][];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description Сохранено; в ответе все настройки */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };

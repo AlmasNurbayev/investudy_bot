@@ -427,6 +427,7 @@ PATCH  /api/admin/users/{id}        login, password, role, division_id, blocked
 GET    /api/admin/pnl-structure     PUT — правка разделов и разметки статей
 GET    /api/admin/unmapped-items
 GET    /api/admin/weekly-rules      PUT — правила недельного ОПиУ, с проверкой цепочек
+GET    /api/admin/settings          PATCH — только присланные разделы
 GET    /api/admin/tokens            POST — выпуск (значение один раз); DELETE /{id} — отзыв
 ```
 
@@ -509,11 +510,8 @@ GET, а не POST: отчёт — чтение, его состояние дол
 
 **Порядок дальше (решено 22.12.2026):**
 
-1. **Страница «Настройки»** в админке, `/admin/settings`. Сейчас `settings` меняют только SQL
-   (docs/queries.md). Срок закрытия периода (`periods`), колонки и месяцы ОПиУ (`pnl`),
-   сессия, лимит входов и длина пароля (`auth`), статьи, исключённые из сводки бота
-   (`closed_reports`). Значения проверяет Go перед сохранением. Ручек в §4 для неё нет —
-   добавить в контракт.
+1. **Страница «Настройки»** в админке, `/admin/settings`. **Сделано 23.12.2026** — docs/web.md,
+   docs/api.md.
 2. **Структура ОПиУ и разметка статей** в админке (`/api/admin/pnl-structure`,
    `/api/admin/unmapped-items` из §4) — до недельного ОПиУ: он считается по той же
    структуре. Ошибка меняет цифры у всех, поэтому перед сохранением показывать, что

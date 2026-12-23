@@ -1,8 +1,8 @@
 // api — REST API веб-ОПиУ: вход, отчёт, админка пользователей.
 //
 // Демон, как бот: работает до сигнала, штатная остановка по SIGTERM ошибкой
-// не считается. Проводки только читает; пишет users и sessions — то, чего
-// в листе нет.
+// не считается. Проводки только читает; пишет users, sessions,
+// api_tokens и settings — то, чего в листе нет.
 package main
 
 import (
@@ -22,6 +22,7 @@ import (
 	"investudy_bot/internal/logger"
 	"investudy_bot/internal/report"
 	"investudy_bot/internal/repository"
+	"investudy_bot/internal/settings"
 	"investudy_bot/internal/users"
 )
 
@@ -65,7 +66,10 @@ func run(ctx context.Context, cfg config.APIConfig) error {
 	}
 
 	tokens := auth.NewTokens(store)
-	h := handler.New(authSvc, tokens, users.New(store), report.New(repository.NewReader(pool)), store, cfg.CookieSecure)
+	reader := repository.NewReader(pool)
+	reports := report.New(reader)
+
+	h := handler.New(authSvc, tokens, users.New(store), reports, settings.New(store, reader, reports), store, cfg.CookieSecure)
 
 	app, err := api.New(h, authSvc, tokens, cfg.Postgres.Timeout)
 	if err != nil {

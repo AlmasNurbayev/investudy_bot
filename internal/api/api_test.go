@@ -30,6 +30,7 @@ import (
 	"investudy_bot/internal/model"
 	"investudy_bot/internal/report"
 	"investudy_bot/internal/repository"
+	"investudy_bot/internal/settings"
 	"investudy_bot/internal/users"
 )
 
@@ -80,7 +81,9 @@ func setup(t *testing.T) *env {
 
 	usersSvc := users.New(store)
 	tokens := auth.NewTokens(store)
-	h := handler.New(authSvc, tokens, usersSvc, report.New(repository.NewReader(pool)), store, false)
+	reader := repository.NewReader(pool)
+	reports := report.New(reader)
+	h := handler.New(authSvc, tokens, usersSvc, reports, settings.New(store, reader, reports), store, false)
 
 	app, err := api.New(h, authSvc, tokens, 10*time.Second)
 	if err != nil {
@@ -1218,4 +1221,60 @@ func TestTransactionsPaging(t *testing.T) {
 func itoa(n int64) string {
 	b, _ := json.Marshal(n)
 	return string(b)
+}
+
+// TestSettings — правка через API действует на вход и отчёт сразу и не задевает
+// соседние разделы.
+func TestSettings(t *testing.T) {
+	e := setup(t)
+	e.user("cfo", access.CFO, 0, true)
+	e.user("founder", access.Founder, 0, false)
+	cookie := e.login("cfo")
+
+	// Исходные строки вернутся после теста.
+	e.setSetting("periods", `{"closing_days": 20}`)
+	e.setSetting("pnl", `{"default_months": 6, "max_columns": 12}`)
+	e.setSetting("closed_reports", `{"excluded_items": ["перевод"]}`)
+
+	const path = "/api/admin/settings"
+	if code := e.do(http.MethodPatch, path, e.login("founder"), map[string]any{"closing_days": 1}).StatusCode; code != http.StatusForbidden {
+		t.Errorf("не администратор: %d, ждали 403", code)
+	}
+
+	got := decode[oas.Settings](t, e.do(http.MethodGet, path, cookie, nil))
+	if got.ClosingDays != 20 || got.Pnl.MaxColumns != 12 || got.Auth.SessionTtlDays != 90 {
+		t.Errorf("настройки: %+v", got)
+	}
+	if !slices.Contains(got.Items, oas.SettingsItem{Name: "перевод", Excluded: true}) || !slices.Contains(got.Items, oas.SettingsItem{Name: "доходы"}) {
+		t.Errorf("статьи: %+v", got.Items)
+	}
+
+	resp := e.do(http.MethodPatch, path, cookie, map[string]any{
+		"pnl": map[string]int{"default_months": 2, "max_columns": 3}, "excluded_items": []string{"доходы"},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("сохранение: %d %s", resp.StatusCode, read(resp))
+	}
+	got = decode[oas.Settings](t, resp)
+	if got.ClosingDays != 20 || got.Pnl.DefaultMonths != 2 || !slices.Contains(got.Items, oas.SettingsItem{Name: "доходы", Excluded: true}) ||
+		slices.Contains(got.Items, oas.SettingsItem{Name: "перевод", Excluded: true}) {
+		t.Errorf("после сохранения: %+v", got)
+	}
+	if r := decode[oas.PnlReport](t, e.do(http.MethodGet, "/api/pnl", cookie, nil)); r.MaxColumns != 3 || len(r.Columns) != 2 {
+		t.Errorf("отчёт: max_columns=%d, колонок %d, ждали 3 и 2", r.MaxColumns, len(r.Columns))
+	}
+
+	// Верный раздел рядом с неверным не записывается.
+	resp = e.do(http.MethodPatch, path, cookie, map[string]any{"closing_days": 5, "excluded_items": []string{"опечатка"}})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("неизвестная статья: %d, ждали 400", resp.StatusCode)
+	}
+	if got = decode[oas.Settings](t, e.do(http.MethodGet, path, cookie, nil)); got.ClosingDays != 20 {
+		t.Errorf("срок после отказа: %d, ждали прежние 20", got.ClosingDays)
+	}
+
+	var description string
+	if err := e.pool.QueryRow(context.Background(), `SELECT description FROM settings WHERE key = 'pnl'`).Scan(&description); err != nil || description == "" {
+		t.Errorf("описание строки потеряно: %q %v", description, err)
+	}
 }

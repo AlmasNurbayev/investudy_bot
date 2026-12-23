@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -67,6 +69,28 @@ func (r *Reader) PeriodSettings(ctx context.Context) (model.PeriodSettings, erro
 	err := readSetting(ctx, r.db, PeriodsKey, &cfg)
 
 	return cfg, err
+}
+
+// SaveSettings записывает значения по ключам одной транзакцией. Описание строки не
+// трогает. Проверяет значения internal/settings: в базе проверок нет.
+func (u *Users) SaveSettings(ctx context.Context, values map[string]any) error {
+	return u.inTx(ctx, func(tx pgx.Tx) error {
+		// По порядку: две правки, взявшие строки в разном порядке, заперли бы друг друга.
+		for _, key := range slices.Sorted(maps.Keys(values)) {
+			raw, err := json.Marshal(values[key])
+			if err != nil {
+				return fmt.Errorf("encode setting %q: %w", key, err)
+			}
+
+			if _, err = tx.Exec(ctx, `
+				INSERT INTO settings (key, value) VALUES ($1, $2)
+				ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, key, string(raw)); err != nil {
+				return fmt.Errorf("save setting %q: %w", key, err)
+			}
+		}
+
+		return nil
+	})
 }
 
 // readSetting читает строку settings по ключу в dst.
