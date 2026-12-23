@@ -951,6 +951,9 @@ type GetDashboardParams struct {
 type GetDictionariesParams struct {
 	// Snapshot Версия среза; по умолчанию — рабочая (новейшая непустая).
 	Snapshot *int64 `form:"snapshot,omitempty" json:"snapshot,omitempty"`
+
+	// Line Код строки отчёта — только значения из её проводок, как `line` в `/api/transactions`.
+	Line *string `form:"line,omitempty" json:"line,omitempty"`
 }
 
 // GetPnlParams defines parameters for GetPnl.
@@ -1506,6 +1509,13 @@ func (siw *ServerInterfaceWrapper) GetDictionaries(c fiber.Ctx) error {
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "snapshot", query, &params.Snapshot, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter snapshot: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "line" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "line", query, &params.Line, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter line: %w", err).Error())
 	}
 
 	handler := func(c fiber.Ctx) error {

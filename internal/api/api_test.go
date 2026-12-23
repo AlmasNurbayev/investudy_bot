@@ -1562,3 +1562,36 @@ func TestPnlByDivision(t *testing.T) {
 		}
 	}
 }
+
+// Справочник по строке отчёта: в списке подразделений страницы «Подразделение» нет
+// тех, у кого до валовой прибыли пусто; закрытая строка — ошибка.
+func TestDictionariesByLine(t *testing.T) {
+	e := setup(t)
+	e.user("cfo", access.CFO, 0, false)
+	e.user("head", access.DivisionHead, e.sales, false)
+
+	for _, c := range []struct{ login, line, want string }{
+		{"cfo", "1", "ВИ, отдел продаж"},
+		{"cfo", "2", "руководство"},
+		{"head", "1", "отдел продаж"},
+	} {
+		resp := e.do(http.MethodGet, "/api/dictionaries?line="+c.line, e.login(c.login), nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s, строка %s: %d %s", c.login, c.line, resp.StatusCode, read(resp))
+		}
+
+		var names []string
+		for _, d := range decode[oas.Dictionaries](t, resp).Divisions {
+			names = append(names, d.Name)
+		}
+		if got := strings.Join(names, ", "); got != c.want {
+			t.Errorf("%s, строка %s: %s, ждали %s", c.login, c.line, got, c.want)
+		}
+	}
+
+	for login, line := range map[string]string{"cfo": "99", "head": "2"} {
+		if code := e.do(http.MethodGet, "/api/dictionaries?line="+line, e.login(login), nil).StatusCode; code != http.StatusBadRequest {
+			t.Errorf("%s, строка %s: %d, ждали 400", login, line, code)
+		}
+	}
+}

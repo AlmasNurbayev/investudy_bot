@@ -153,13 +153,14 @@ type Dictionaries struct {
 
 // Dictionaries собирает справочники из видимых проводок среза: имя чужого
 // подразделения или закрытой статьи — тоже данные, которых роли не положено.
-func (s *Service) Dictionaries(ctx context.Context, policy access.Policy, snapshotID int64) (Dictionaries, error) {
+// line — код строки ОПиУ: только значения из её проводок; "" — из всех видимых.
+func (s *Service) Dictionaries(ctx context.Context, policy access.Policy, snapshotID int64, line string) (Dictionaries, error) {
 	current, stale, err := s.resolve(ctx, snapshotID)
 	if err != nil {
 		return Dictionaries{}, err
 	}
 
-	scope, err := s.scope(ctx, policy, "")
+	scope, err := s.scope(ctx, policy, line)
 	if err != nil {
 		return Dictionaries{}, err
 	}

@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it } from 'vitest'
+import { beforeEach, expect, it } from 'vitest'
 
 import type { Me, PnlReport } from '@/api'
 import { admin, mockApi, renderApp } from '@/testing'
@@ -45,6 +45,8 @@ function open(path: string, me: Me, body: PnlReport = report) {
   return { asked, user: userEvent.setup() }
 }
 
+beforeEach(() => localStorage.clear())
+
 it('руководитель видит своё подразделение без выбора, чужое из ссылки не берётся', async () => {
   const { asked } = open('/division?division=2', head)
 
@@ -59,7 +61,7 @@ it('остальные выбирают подразделение; расшиф
   const { asked, user } = open('/division', admin)
 
   await screen.findByRole('rowheader', { name: 'курсы' })
-  expect(asked).toEqual(['dictionaries', 'pnl?grain=month&division=2'])
+  expect(asked).toEqual(['dictionaries?line=1', 'pnl?grain=month&division=2'])
 
   await user.click(screen.getByRole('button', { name: /ВИ Подразделение/ }))
   await user.click(await screen.findByRole('option', { name: 'отдел продаж' }))
@@ -94,4 +96,28 @@ it('расходов нет — вместо диаграммы сообщени
   const zero = ['0.00', '0.00']
   open('/division?division=5', admin, { ...report, expenses: { lines: ['1.3'], total: zero, largest: [], others: { count: 0, values: zero } } })
   expect(await screen.findByText('Расходов за эти периоды нет')).toBeTruthy()
+})
+
+it('последний выбор помнит браузер, ссылка важнее и его не меняет', async () => {
+  const first = open('/division', admin)
+  await screen.findByRole('rowheader', { name: 'курсы' })
+  await first.user.click(screen.getByRole('button', { name: /ВИ Подразделение/ }))
+  await first.user.click(await screen.findByRole('option', { name: 'отдел продаж' }))
+  cleanup()
+
+  const link = open('/division?division=2', admin)
+  await screen.findByRole('rowheader', { name: 'курсы' })
+  expect(link.asked.at(-1)).toBe('pnl?grain=month&division=2')
+  cleanup()
+
+  const again = open('/division', admin)
+  await screen.findByRole('rowheader', { name: 'курсы' })
+  expect(again.asked).toEqual(['dictionaries?line=1', 'pnl?grain=month&division=5'])
+  cleanup()
+
+  // Запомненного в списке больше нет.
+  localStorage.setItem('division.last', '99')
+  const gone = open('/division', admin)
+  await screen.findByRole('rowheader', { name: 'курсы' })
+  expect(gone.asked.at(-1)).toBe('pnl?grain=month&division=2')
 })

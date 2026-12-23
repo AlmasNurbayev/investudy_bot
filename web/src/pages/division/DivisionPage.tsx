@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useSearchParams } from 'wouter'
 
 import type { Grain, Me, PnlReport, Ref } from '@/api'
@@ -9,6 +9,10 @@ import { Card, ErrorAlert } from '@/ui/Card'
 import { Select } from '@/ui/Select'
 
 import { ExpensesChart } from './ExpensesChart'
+import { loadLast, saveLast } from './last'
+
+/** Последняя строка отчёта подразделения: у кого до неё проводок нет, того нет и в списке. */
+const GROSS_PROFIT = '1'
 
 /** ОПиУ одного подразделения. У руководителя отдела оно своё, остальные выбирают из списка. */
 export default function DivisionPage({ me }: { me: Me }) {
@@ -17,11 +21,20 @@ export default function DivisionPage({ me }: { me: Me }) {
 
 function ChosenDivision() {
   const [params, setParams] = useSearchParams()
-  const { data, error, isPending, refetch } = useDictionaries(Number(params.get('snapshot')) || undefined)
+  const { data, error, isPending, refetch } = useDictionaries(Number(params.get('snapshot')) || undefined, GROSS_PROFIT)
 
-  // Ссылка могла устареть, а в старом срезе подразделения могло ещё не быть: показывается первое из списка.
+  // Из адреса, а без него — прошлый выбор. Ссылка могла устареть, а в старом срезе подразделения
+  // могло ещё не быть: тогда показывается первое из списка.
   const divisions = data?.divisions ?? []
-  const division = divisions.find((d) => String(d.id) === params.get('division')) ?? divisions[0]
+  const inUrl = params.get('division')
+  const wanted = inUrl ?? loadLast()
+  const division = divisions.find((d) => String(d.id) === wanted) ?? divisions[0]
+
+  // Показанное подразделение — всегда в адресе: у получателя ссылки прошлый выбор свой.
+  const missing = inUrl === null && division ? String(division.id) : null
+  useEffect(() => {
+    if (missing) setParams((prev) => withDivision(prev, missing), { replace: true })
+  }, [missing, setParams])
 
   if (!division) {
     return (
@@ -36,17 +49,15 @@ function ChosenDivision() {
             </div>
           </>
         )}
-        {data && <p className="ui-table__empty">Проводок с подразделениями нет</p>}
+        {data && <p className="ui-table__empty">Подразделений с выручкой или расходами нет</p>}
       </Card>
     )
   }
 
-  const choose = (id: string) =>
-    setParams((prev) => {
-      const next = new URLSearchParams(prev)
-      next.set('division', id)
-      return next
-    })
+  const choose = (id: string) => {
+    saveLast(id)
+    setParams((prev) => withDivision(prev, id))
+  }
 
   return (
     <Report
@@ -55,6 +66,12 @@ function ChosenDivision() {
       controls={<Select label="Подразделение" value={String(division.id)} onChange={choose} options={divisions.map((d) => ({ value: String(d.id), label: d.name }))} />}
     />
   )
+}
+
+function withDivision(params: URLSearchParams, id: string): URLSearchParams {
+  const next = new URLSearchParams(params)
+  next.set('division', id)
+  return next
 }
 
 function Report(props: { division: Ref; title: string; controls?: ReactNode }) {

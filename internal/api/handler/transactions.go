@@ -101,7 +101,10 @@ func (h *Handler) GetDictionaries(ctx context.Context, req oas.GetDictionariesRe
 		return oas.GetDictionaries400JSONResponse{BadRequestJSONResponse: oas.BadRequestJSONResponse{Message: noRole}}, nil
 	}
 
-	res, err := h.reports.Dictionaries(ctx, pol, deref(req.Params.Snapshot))
+	res, err := h.reports.Dictionaries(ctx, pol, deref(req.Params.Snapshot), deref(req.Params.Line))
+	if errors.Is(err, pnl.ErrNoLine) {
+		return oas.GetDictionaries400JSONResponse{BadRequestJSONResponse: oas.BadRequestJSONResponse{Message: err.Error()}}, nil
+	}
 	if msg, ok := noSnapshot(err); ok {
 		return oas.GetDictionaries404JSONResponse{NotFoundJSONResponse: msg}, nil
 	}

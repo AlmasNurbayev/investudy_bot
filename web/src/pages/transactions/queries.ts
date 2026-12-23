@@ -29,10 +29,11 @@ export function useTransactions(query: TransactionQuery) {
   })
 }
 
-export function useDictionaries(snapshot?: number) {
+/** line — только значения из проводок этой строки отчёта. */
+export function useDictionaries(snapshot?: number, line?: string) {
   return useQuery({
-    queryKey: ['dictionaries', snapshot ?? null],
-    queryFn: () => unwrap(api.GET('/api/dictionaries', { params: { query: { snapshot } } })),
+    queryKey: ['dictionaries', snapshot ?? null, line ?? null],
+    queryFn: () => unwrap(api.GET('/api/dictionaries', { params: { query: { snapshot, line } } })),
     placeholderData: keepPreviousData,
   })
 }

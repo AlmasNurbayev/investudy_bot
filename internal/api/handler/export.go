@@ -122,7 +122,7 @@ func (h *Handler) exportDetails(ctx context.Context, pol access.Policy, first re
 
 	f := q.Filter
 	if len(f.ItemIDs)+len(f.SubItemIDs)+len(f.DivisionIDs) > 0 {
-		dicts, err := h.reports.Dictionaries(ctx, pol, first.Snapshot.ID)
+		dicts, err := h.reports.Dictionaries(ctx, pol, first.Snapshot.ID, "")
 		if err != nil {
 			return "", err
 		}

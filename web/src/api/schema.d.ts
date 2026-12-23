@@ -1249,6 +1249,8 @@ export interface operations {
             query?: {
                 /** @description Версия среза; по умолчанию — рабочая (новейшая непустая). */
                 snapshot?: number;
+                /** @description Код строки отчёта — только значения из её проводок, как `line` в `/api/transactions`. */
+                line?: string;
             };
             header?: never;
             path?: never;

@@ -401,6 +401,11 @@ paths:
           schema:
             type: integer
             format: int64
+        - name: line
+          in: query
+          description: Код строки отчёта — только значения из её проводок, как `line` в `/api/transactions`.
+          schema:
+            type: string
       responses:
         '200':
           description: OK
