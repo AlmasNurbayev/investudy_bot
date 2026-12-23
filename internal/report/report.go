@@ -211,6 +211,44 @@ type PnL struct {
 	Report  pnl.Report
 }
 
+// Comparison — отчёт по двум структурам за одни и те же годы.
+type Comparison struct {
+	Years         []int
+	Before, After pnl.Report
+}
+
+// ComparePnl считает ОПиУ рабочего среза по структурам before и after: прошлый и текущий
+// год, до границы policy. Агрегаты одни на оба расчёта, поэтому разница — только правка.
+func (s *Service) ComparePnl(
+	ctx context.Context, policy access.Policy, before, after pnl.Structure, now time.Time,
+) (Comparison, error) {
+	current, _, err := s.resolve(ctx, 0)
+	if err != nil {
+		return Comparison{}, err
+	}
+
+	out := Comparison{Years: []int{now.Year() - 1, now.Year()}}
+
+	cols := make([]period.Range, len(out.Years))
+	for i, y := range out.Years {
+		months := period.YearMonths(y, 12)
+		cols[i] = period.Range{From: months[0].From, To: months[11].To}
+	}
+
+	facts, err := s.reader.PnlFacts(ctx, current.ID, cols, policy.DivisionID)
+	if err != nil {
+		return Comparison{}, err
+	}
+
+	if out.Before, err = pnl.Build(before, len(cols), facts, policy.LastLine); err != nil {
+		return Comparison{}, err
+	}
+
+	out.After, err = pnl.Build(after, len(cols), facts, policy.LastLine)
+
+	return out, err
+}
+
 // PnL считает ОПиУ по колонкам. snapshotID = 0 — рабочая версия.
 //
 // Граница строк и подразделение берутся только из политики: обработчик

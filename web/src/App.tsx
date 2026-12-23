@@ -14,6 +14,7 @@ import { Result } from '@/ui/Card'
 const PnlPage = lazy(() => import('@/pages/pnl/PnlPage'))
 const UsersPage = lazy(() => import('@/pages/users/UsersPage'))
 const TokensPage = lazy(() => import('@/pages/tokens/TokensPage'))
+const StructurePage = lazy(() => import('@/pages/structure/StructurePage'))
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'))
 
 export function App() {
@@ -43,6 +44,7 @@ export function App() {
               </Route>
             )}
             {me.data.is_admin && <Route path="/admin/tokens" component={TokensPage} />}
+            {me.data.is_admin && <Route path="/admin/pnl-structure" component={StructurePage} />}
             {me.data.is_admin && <Route path="/admin/settings" component={SettingsPage} />}
             <Route>
               <Result title="Страница не найдена" text="Её нет, или у вас нет к ней доступа." actions={<Link href="/" className="ui-link">На главную</Link>} />

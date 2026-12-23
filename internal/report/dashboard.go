@@ -53,6 +53,17 @@ func dashboardSeries() []Series {
 	}
 }
 
+// DashboardLines — номера строк ОПиУ, из которых сложен дашборд: без любой из них он
+// не считается, поэтому правка структуры их не удаляет.
+func DashboardLines() []string {
+	var out []string
+	for _, s := range dashboardSeries() {
+		out = append(out, s.lines...)
+	}
+
+	return out
+}
+
 // Dashboard — ряды по компании: прошлые годы целиком, текущий — по текущий месяц.
 type Dashboard struct {
 	Snapshot model.Snapshot

@@ -425,7 +425,7 @@ GET    /api/dictionaries?snapshot=  статьи, пары статья–под
 GET    /api/admin/users             POST /api/admin/users
 PATCH  /api/admin/users/{id}        login, password, role, division_id, blocked
 GET    /api/admin/pnl-structure     PUT — правка разделов и разметки статей
-GET    /api/admin/unmapped-items
+POST   /api/admin/pnl-structure/preview   что изменится; неразмеченные — в самом GET
 GET    /api/admin/weekly-rules      PUT — правила недельного ОПиУ, с проверкой цепочек
 GET    /api/admin/settings          PATCH — только присланные разделы
 GET    /api/admin/tokens            POST — выпуск (значение один раз); DELETE /{id} — отзыв
@@ -512,10 +512,8 @@ GET, а не POST: отчёт — чтение, его состояние дол
 
 1. **Страница «Настройки»** в админке, `/admin/settings`. **Сделано 23.12.2026** — docs/web.md,
    docs/api.md.
-2. **Структура ОПиУ и разметка статей** в админке (`/api/admin/pnl-structure`,
-   `/api/admin/unmapped-items` из §4) — до недельного ОПиУ: он считается по той же
-   структуре. Ошибка меняет цифры у всех, поэтому перед сохранением показывать, что
-   изменится.
+2. **Структура ОПиУ и разметка статей** в админке. **Сделано 23.12.2026** — docs/web.md,
+   docs/api.md.
 3. **Детальные данные** — остаток этапа 5, затем выгрузка XLSX/PDF из этапа 6.
 4. **Недельный ОПиУ** — этап 7. До начала нужны ответы финдиректора («Осталось уточнить»
    в §1).

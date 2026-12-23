@@ -9,6 +9,9 @@ package pnl
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -251,6 +254,34 @@ func (s Structure) VisibleItems(items []Ref, lastLine string, unmapped bool) ([]
 	}
 
 	return s.itemsOf(lines, items, unmapped), nil
+}
+
+// VisibleNames — имена статей, проводки которых видны до lastLine включительно.
+func (s Structure) VisibleNames(lastLine string) ([]string, error) {
+	lines, err := s.Visible(lastLine)
+	if err != nil {
+		return nil, err
+	}
+
+	out := []string{}
+	for name, line := range s.Items {
+		if line != nil && slices.ContainsFunc(lines, func(l Line) bool { return l.ID == *line }) {
+			out = append(out, NormalizeItem(name))
+		}
+	}
+	slices.Sort(out)
+
+	return out, nil
+}
+
+// Version — отпечаток структуры: по нему правка узнаёт, что за это время её не изменили.
+func (s Structure) Version() string {
+	// Структура из строк, чисел и карты со строковыми ключами: ошибки кодирования нет,
+	// а ключи карты json сортирует сам.
+	raw, _ := json.Marshal(s)
+	sum := sha256.Sum256(raw)
+
+	return hex.EncodeToString(sum[:8])
 }
 
 // ErrNoLine — строки нет в видимой части отчёта: кода не существует или он

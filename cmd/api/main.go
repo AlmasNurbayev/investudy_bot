@@ -2,7 +2,7 @@
 //
 // Демон, как бот: работает до сигнала, штатная остановка по SIGTERM ошибкой
 // не считается. Проводки только читает; пишет users, sessions,
-// api_tokens и settings — то, чего в листе нет.
+// api_tokens, settings и структуру ОПиУ — то, чего в листе нет.
 package main
 
 import (
@@ -23,6 +23,7 @@ import (
 	"investudy_bot/internal/report"
 	"investudy_bot/internal/repository"
 	"investudy_bot/internal/settings"
+	"investudy_bot/internal/structure"
 	"investudy_bot/internal/users"
 )
 
@@ -69,7 +70,8 @@ func run(ctx context.Context, cfg config.APIConfig) error {
 	reader := repository.NewReader(pool)
 	reports := report.New(reader)
 
-	h := handler.New(authSvc, tokens, users.New(store), reports, settings.New(store, reader, reports), store, cfg.CookieSecure)
+	h := handler.New(authSvc, tokens, users.New(store), reports, settings.New(store, reader, reports),
+		structure.New(reader, store, reports), store, cfg.CookieSecure)
 
 	app, err := api.New(h, authSvc, tokens, cfg.Postgres.Timeout)
 	if err != nil {

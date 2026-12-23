@@ -428,6 +428,95 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/admin/pnl-structure:
+    get:
+      operationId: getPnlStructure
+      security:
+        - cookieAuth: []
+      summary: Структура ОПиУ и разметка статей (только администратор)
+      description: |
+        Строки сверху вниз и все статьи: справочник и размеченные заранее. Неразмеченная
+        статья в отчёт не входит.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PnlStructure'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      operationId: updatePnlStructure
+      security:
+        - cookieAuth: []
+      summary: Заменить структуру ОПиУ целиком (только администратор)
+      description: |
+        Меняет цифры и доступ у всех, поэтому сначала — предпросмотр. Строки из `locked`
+        нельзя удалить и перенумеровать.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PnlStructureDraft'
+      responses:
+        '200':
+          description: Сохранено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PnlStructure'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Структуру уже изменил другой администратор
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/admin/pnl-structure/preview:
+    post:
+      operationId: previewPnlStructure
+      security:
+        - cookieAuth: []
+      summary: Что изменит правка структуры (только администратор)
+      description: |
+        Ничего не записывает. Суммы — по рабочему срезу за прошлый и текущий год, до
+        границы доступа самого администратора: права администратора глубину отчёта не дают.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PnlStructureDraft'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PnlStructurePreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Структуру уже изменил другой администратор
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /api/admin/settings:
     get:
       operationId: getSettings
@@ -1079,13 +1168,17 @@ components:
             `closing_days`). false — проводки за него ещё вносят, цифры неполные.
           type: boolean
 
+    PnlDim:
+      description: Разрез раскрытия раздела.
+      type: string
+      enum: [division, sub_item]
+
     PnlNode:
       type: object
       required: [dim, name, values]
       properties:
         dim:
-          type: string
-          enum: [division, sub_item]
+          $ref: '#/components/schemas/PnlDim'
         id:
           description: null — значение не заполнено в листе.
           type: integer
@@ -1243,6 +1336,155 @@ components:
               description: Обязателен, если задан login.
               type: string
               nullable: true
+
+    PnlStructure:
+      type: object
+      required: [version, lines, items, locked]
+      properties:
+        version:
+          description: Отпечаток структуры; вернуть его в правке.
+          type: string
+        lines:
+          description: Строки отчёта сверху вниз.
+          type: array
+          items:
+            $ref: '#/components/schemas/PnlStructureLine'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PnlStructureItem'
+        locked:
+          description: Номера строк, на которые опираются доступ ролей и дашборд.
+          type: array
+          items:
+            type: string
+
+    PnlStructureDraft:
+      type: object
+      required: [version, lines, items]
+      properties:
+        version:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PnlStructureLine'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PnlStructureItem'
+
+    PnlStructureLine:
+      type: object
+      required: [code, title, kind, expand]
+      properties:
+        id:
+          description: Нет — новая строка.
+          type: integer
+          format: int32
+        code:
+          type: string
+          example: '5.1'
+        title:
+          type: string
+        kind:
+          description: section — сумма своих статей, total — сумма всех разделов выше.
+          type: string
+          enum: [section, total]
+        expand:
+          description: Разрезы раскрытия раздела по порядку; у итога пусто.
+          type: array
+          items:
+            $ref: '#/components/schemas/PnlDim'
+
+    PnlStructureItem:
+      type: object
+      required: [name, status]
+      properties:
+        name:
+          type: string
+        status:
+          description: |
+            section — входит в раздел `section`, excluded — намеренно вне отчёта, unmapped —
+            не размечена.
+          type: string
+          enum: [section, excluded, unmapped]
+        section:
+          description: Номер раздела.
+          type: string
+
+    PnlStructurePreview:
+      type: object
+      required: [has_figures, limited, years, lines, unmapped_before, unmapped_after, access]
+      properties:
+        has_figures:
+          description: false — цифр нет, у администратора нет роли с отчётом или данные не загружены.
+          type: boolean
+        limited:
+          description: Строки только до границы доступа администратора, ниже цифры тоже могут измениться.
+          type: boolean
+        years:
+          type: array
+          items:
+            type: integer
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PnlLineChange'
+        unmapped_before:
+          description: Суммы неразмеченных статей по `years`.
+          type: array
+          items:
+            $ref: '#/components/schemas/Money'
+        unmapped_after:
+          type: array
+          items:
+            $ref: '#/components/schemas/Money'
+        access:
+          description: Роли, у которых изменится набор видимых статей.
+          type: array
+          items:
+            $ref: '#/components/schemas/PnlAccessChange'
+
+    PnlLineChange:
+      type: object
+      required: [code, title, kind, status, before, after]
+      properties:
+        code:
+          type: string
+        title:
+          type: string
+        kind:
+          type: string
+          enum: [section, total]
+        status:
+          type: string
+          enum: [same, added, removed]
+        before:
+          description: Суммы по `years`; пустая строка — строки с этой стороны нет.
+          type: array
+          items:
+            type: string
+        after:
+          type: array
+          items:
+            type: string
+
+    PnlAccessChange:
+      type: object
+      required: [role, opened, closed]
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+        opened:
+          description: Статьи, которые роль начнёт видеть.
+          type: array
+          items:
+            type: string
+        closed:
+          type: array
+          items:
+            type: string
 
     Settings:
       type: object

@@ -503,3 +503,110 @@ code {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
   margin-bottom: var(--inv-space-md);
 }
+
+/* --- Структура ОПиУ --- */
+.structure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--inv-space-lg);
+}
+
+.structure-lines td {
+  vertical-align: middle;
+}
+
+.structure > .ui-card {
+  margin: 0;
+}
+
+.structure-total > * {
+  background: var(--inv-color-bg);
+}
+
+.structure-total .ui-input,
+.structure-total .structure-code {
+  font-weight: 600;
+}
+
+.structure-code {
+  display: inline-block;
+  width: 72px;
+  white-space: nowrap;
+}
+
+.structure-lines .ui-input:not(.structure-code) {
+  min-width: 320px;
+}
+
+.structure-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--inv-space-sm);
+  margin-top: var(--inv-space-md);
+}
+
+.structure-items {
+  width: auto;
+  min-width: min(100%, 640px);
+}
+
+.structure-items th,
+.structure-items td {
+  vertical-align: middle;
+}
+
+.structure-items tbody th {
+  background: none;
+  font-weight: 400;
+}
+
+.structure-items .ui-select {
+  display: flex;
+}
+
+/* Поле с рамкой: видно, что раздел выбирают. */
+.structure-items .ui-select__button {
+  width: 100%;
+  min-width: 340px;
+  min-height: var(--inv-control-height);
+  padding: 0 var(--inv-space-sm);
+  border-color: var(--inv-color-border);
+  background: var(--inv-color-surface);
+  font-weight: 400;
+}
+
+.structure-item--excluded th,
+.structure-item--excluded .ui-select__button {
+  color: var(--inv-color-text-secondary);
+}
+
+.structure .ui-select__button {
+  text-align: left;
+}
+
+.structure-lines .ui-select__button {
+  white-space: nowrap;
+}
+
+.structure .ui-actions {
+  margin-top: var(--inv-space-md);
+}
+
+.structure-items .structure-item--unmapped th {
+  font-weight: 600;
+}
+
+.structure-item--unmapped .ui-select__button {
+  border-color: var(--inv-color-warning);
+}
+
+.structure-figures td {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.structure-changed {
+  font-weight: 600;
+}

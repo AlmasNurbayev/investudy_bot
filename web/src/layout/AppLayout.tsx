@@ -26,6 +26,7 @@ export function AppLayout({ me, children }: { me: Me; children: ReactNode }) {
               </h2>
               <NavLink href="/admin/users">Пользователи</NavLink>
               <NavLink href="/admin/tokens">Токены</NavLink>
+              <NavLink href="/admin/pnl-structure">Структура ОПиУ</NavLink>
               <NavLink href="/admin/settings">Настройки</NavLink>
             </section>
           )}

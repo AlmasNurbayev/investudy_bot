@@ -247,6 +247,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/pnl-structure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Структура ОПиУ и разметка статей (только администратор)
+         * @description Строки сверху вниз и все статьи: справочник и размеченные заранее. Неразмеченная
+         *     статья в отчёт не входит.
+         */
+        get: operations["getPnlStructure"];
+        /**
+         * Заменить структуру ОПиУ целиком (только администратор)
+         * @description Меняет цифры и доступ у всех, поэтому сначала — предпросмотр. Строки из `locked`
+         *     нельзя удалить и перенумеровать.
+         */
+        put: operations["updatePnlStructure"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pnl-structure/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Что изменит правка структуры (только администратор)
+         * @description Ничего не записывает. Суммы — по рабочему срезу за прошлый и текущий год, до
+         *     границы доступа самого администратора: права администратора глубину отчёта не дают.
+         */
+        post: operations["previewPnlStructure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/settings": {
         parameters: {
             query?: never;
@@ -587,9 +634,13 @@ export interface components {
              */
             closed: boolean;
         };
+        /**
+         * @description Разрез раскрытия раздела.
+         * @enum {string}
+         */
+        PnlDim: "division" | "sub_item";
         PnlNode: {
-            /** @enum {string} */
-            dim: "division" | "sub_item";
+            dim: components["schemas"]["PnlDim"];
             /**
              * Format: int32
              * @description null — значение не заполнено в листе.
@@ -663,6 +714,78 @@ export interface components {
         UserCreate: components["schemas"]["UserUpdate"] & {
             /** @description Обязателен, если задан login. */
             password?: string | null;
+        };
+        PnlStructure: {
+            /** @description Отпечаток структуры; вернуть его в правке. */
+            version: string;
+            /** @description Строки отчёта сверху вниз. */
+            lines: components["schemas"]["PnlStructureLine"][];
+            items: components["schemas"]["PnlStructureItem"][];
+            /** @description Номера строк, на которые опираются доступ ролей и дашборд. */
+            locked: string[];
+        };
+        PnlStructureDraft: {
+            version: string;
+            lines: components["schemas"]["PnlStructureLine"][];
+            items: components["schemas"]["PnlStructureItem"][];
+        };
+        PnlStructureLine: {
+            /**
+             * Format: int32
+             * @description Нет — новая строка.
+             */
+            id?: number;
+            /** @example 5.1 */
+            code: string;
+            title: string;
+            /**
+             * @description section — сумма своих статей, total — сумма всех разделов выше.
+             * @enum {string}
+             */
+            kind: "section" | "total";
+            /** @description Разрезы раскрытия раздела по порядку; у итога пусто. */
+            expand: components["schemas"]["PnlDim"][];
+        };
+        PnlStructureItem: {
+            name: string;
+            /**
+             * @description section — входит в раздел `section`, excluded — намеренно вне отчёта, unmapped —
+             *     не размечена.
+             * @enum {string}
+             */
+            status: "section" | "excluded" | "unmapped";
+            /** @description Номер раздела. */
+            section?: string;
+        };
+        PnlStructurePreview: {
+            /** @description false — цифр нет, у администратора нет роли с отчётом или данные не загружены. */
+            has_figures: boolean;
+            /** @description Строки только до границы доступа администратора, ниже цифры тоже могут измениться. */
+            limited: boolean;
+            years: number[];
+            lines: components["schemas"]["PnlLineChange"][];
+            /** @description Суммы неразмеченных статей по `years`. */
+            unmapped_before: components["schemas"]["Money"][];
+            unmapped_after: components["schemas"]["Money"][];
+            /** @description Роли, у которых изменится набор видимых статей. */
+            access: components["schemas"]["PnlAccessChange"][];
+        };
+        PnlLineChange: {
+            code: string;
+            title: string;
+            /** @enum {string} */
+            kind: "section" | "total";
+            /** @enum {string} */
+            status: "same" | "added" | "removed";
+            /** @description Суммы по `years`; пустая строка — строки с этой стороны нет. */
+            before: string[];
+            after: string[];
+        };
+        PnlAccessChange: {
+            role: components["schemas"]["Role"];
+            /** @description Статьи, которые роль начнёт видеть. */
+            opened: string[];
+            closed: string[];
         };
         Settings: {
             /** @description Через сколько дней после конца период считается закрытым; 0 — сразу. */
@@ -1121,6 +1244,100 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getPnlStructure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PnlStructure"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    updatePnlStructure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PnlStructureDraft"];
+            };
+        };
+        responses: {
+            /** @description Сохранено */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PnlStructure"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Структуру уже изменил другой администратор */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewPnlStructure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PnlStructureDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PnlStructurePreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Структуру уже изменил другой администратор */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getSettings: {

@@ -28,9 +28,11 @@ import (
 	"investudy_bot/internal/auth"
 	"investudy_bot/internal/lib/period"
 	"investudy_bot/internal/model"
+	"investudy_bot/internal/pnl"
 	"investudy_bot/internal/report"
 	"investudy_bot/internal/repository"
 	"investudy_bot/internal/settings"
+	"investudy_bot/internal/structure"
 	"investudy_bot/internal/users"
 )
 
@@ -83,7 +85,8 @@ func setup(t *testing.T) *env {
 	tokens := auth.NewTokens(store)
 	reader := repository.NewReader(pool)
 	reports := report.New(reader)
-	h := handler.New(authSvc, tokens, usersSvc, reports, settings.New(store, reader, reports), store, false)
+	h := handler.New(authSvc, tokens, usersSvc, reports, settings.New(store, reader, reports),
+		structure.New(reader, store, reports), store, false)
 
 	app, err := api.New(h, authSvc, tokens, 10*time.Second)
 	if err != nil {
@@ -1276,5 +1279,136 @@ func TestSettings(t *testing.T) {
 	var description string
 	if err := e.pool.QueryRow(context.Background(), `SELECT description FROM settings WHERE key = 'pnl'`).Scan(&description); err != nil || description == "" {
 		t.Errorf("описание строки потеряно: %q %v", description, err)
+	}
+}
+
+// restoreStructure возвращает структуру ОПиУ после теста: TRUNCATE в setup её не трогает.
+func (e *env) restoreStructure() {
+	e.t.Helper()
+
+	ctx := context.Background()
+
+	original, err := repository.NewReader(e.pool).PnlStructure(ctx)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+
+	e.t.Cleanup(func() {
+		err := repository.NewUsers(e.pool).UpdatePnlStructure(ctx, func(current pnl.Structure) (pnl.Structure, error) {
+			// Удалённую тестом строку база заводит заново, под новым id.
+			for i, l := range original.Lines {
+				if slices.ContainsFunc(current.Lines, func(c pnl.Line) bool { return c.ID == l.ID }) {
+					continue
+				}
+
+				fresh := -l.ID
+				original.Lines[i].ID = fresh
+				for name, line := range original.Items {
+					if line != nil && *line == l.ID {
+						original.Items[name] = &fresh
+					}
+				}
+			}
+
+			return original, nil
+		})
+		if err != nil {
+			e.t.Errorf("структура не восстановлена: %v", err)
+		}
+	})
+}
+
+func TestPnlStructureEdit(t *testing.T) {
+	e := setup(t)
+	e.restoreStructure()
+	e.user("cfo", access.CFO, 0, true)
+	e.user("founder", access.Founder, 0, false)
+	cookie := e.login("cfo")
+
+	const path = "/api/admin/pnl-structure"
+	if code := e.do(http.MethodGet, path, e.login("founder"), nil).StatusCode; code != http.StatusForbidden {
+		t.Errorf("не администратор: %d, ждали 403", code)
+	}
+
+	s := decode[oas.PnlStructure](t, e.do(http.MethodGet, path, cookie, nil))
+	if len(s.Lines) != 17 || !slices.Contains(s.Items, oas.PnlStructureItem{Name: "новая статья", Status: oas.PnlStructureItemStatusUnmapped}) {
+		t.Fatalf("структура: %+v", s)
+	}
+
+	// Раздел 7.5 удалён, 5.1 и 5.2 меняются номерами и местами, новая статья — в новом разделе
+	// перед чистой прибылью.
+	d := oas.PnlStructureDraft{Version: s.Version}
+	for _, it := range s.Items {
+		switch {
+		case it.Name == "новая статья":
+			section := "5.4"
+			it.Status, it.Section = oas.PnlStructureItemStatusSection, &section
+		case it.Section != nil && *it.Section == "7.5":
+			continue
+		case it.Section != nil && *it.Section == "5.1":
+			section := "5.2"
+			it.Section = &section
+		case it.Section != nil && *it.Section == "5.2":
+			section := "5.1"
+			it.Section = &section
+		}
+		d.Items = append(d.Items, it)
+	}
+	for _, l := range s.Lines {
+		switch l.Code {
+		case "7.5":
+			continue
+		case "5.1":
+			l.Code = "5.2"
+		case "5.2":
+			l.Code = "5.1"
+		case "6":
+			d.Lines = append(d.Lines, oas.PnlStructureLine{Code: "5.4", Title: "Новый раздел", Kind: oas.PnlStructureLineKindSection, Expand: []oas.PnlDim{"division"}})
+		}
+		d.Lines = append(d.Lines, l)
+	}
+	d.Lines[7], d.Lines[8] = d.Lines[8], d.Lines[7]
+
+	if _, err := e.pool.Exec(context.Background(), `UPDATE data SET period = date_trunc('year', now())`); err != nil {
+		t.Fatal(err)
+	}
+
+	resp := e.do(http.MethodPost, path+"/preview", cookie, d)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("предпросмотр: %d %s", resp.StatusCode, read(resp))
+	}
+	p := decode[oas.PnlStructurePreview](t, resp)
+	i := slices.IndexFunc(p.Lines, func(l oas.PnlLineChange) bool { return l.Code == "6" })
+	if !p.HasFigures || p.Limited || p.Lines[i].Before[1] != "1170.00" || p.Lines[i].After[1] != "1175.00" ||
+		p.UnmappedBefore[1] != "5.00" || p.UnmappedAfter[1] != "0.00" || len(p.Access) != 1 {
+		t.Errorf("предпросмотр: %+v", p)
+	}
+	if again := decode[oas.PnlStructure](t, e.do(http.MethodGet, path, cookie, nil)); again.Version != s.Version {
+		t.Error("предпросмотр изменил структуру")
+	}
+
+	resp = e.do(http.MethodPut, path, cookie, d)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("сохранение: %d %s", resp.StatusCode, read(resp))
+	}
+	saved := decode[oas.PnlStructure](t, resp)
+	if len(saved.Lines) != 17 || saved.Lines[7].Code != "5.1" || *saved.Lines[7].Id != *s.Lines[8].Id || saved.Version == s.Version {
+		t.Errorf("сохранено: %+v", saved.Lines)
+	}
+
+	year := time.Now().Format("2006")
+	r := decode[oas.PnlReport](t, e.do(http.MethodGet, "/api/pnl?grain=year&cols="+year, cookie, nil))
+	i = slices.IndexFunc(r.Lines, func(l oas.PnlLine) bool { return l.Code == "5.4" })
+	if i < 0 || r.Lines[i].Values[0] != "5.00" || r.Lines[i+1].Values[0] != "1175.00" || r.Incomplete != (len(*r.Unmapped) > 0) {
+		t.Errorf("отчёт после сохранения: %+v", r.Lines)
+	}
+
+	// Повтор со старой версией не затирает сохранённое.
+	if code := e.do(http.MethodPut, path, cookie, d).StatusCode; code != http.StatusConflict {
+		t.Errorf("устаревшая версия: %d, ждали 409", code)
+	}
+	d.Version, d.Lines = saved.Version, saved.Lines[1:]
+	if code := e.do(http.MethodPut, path, cookie, d).StatusCode; code != http.StatusBadRequest {
+		t.Errorf("удаление защищённой строки: %d, ждали 400", code)
 	}
 }

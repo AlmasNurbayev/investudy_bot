@@ -56,36 +56,114 @@ func (e Grain) Valid() bool {
 	}
 }
 
-// Defines values for PnlLineKind.
+// Defines values for PnlDim.
 const (
-	Section PnlLineKind = "section"
-	Total   PnlLineKind = "total"
+	Division PnlDim = "division"
+	SubItem  PnlDim = "sub_item"
 )
 
-// Valid indicates whether the value is a known member of the PnlLineKind enum.
-func (e PnlLineKind) Valid() bool {
+// Valid indicates whether the value is a known member of the PnlDim enum.
+func (e PnlDim) Valid() bool {
 	switch e {
-	case Section:
+	case Division:
 		return true
-	case Total:
+	case SubItem:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for PnlNodeDim.
+// Defines values for PnlLineKind.
 const (
-	Division PnlNodeDim = "division"
-	SubItem  PnlNodeDim = "sub_item"
+	PnlLineKindSection PnlLineKind = "section"
+	PnlLineKindTotal   PnlLineKind = "total"
 )
 
-// Valid indicates whether the value is a known member of the PnlNodeDim enum.
-func (e PnlNodeDim) Valid() bool {
+// Valid indicates whether the value is a known member of the PnlLineKind enum.
+func (e PnlLineKind) Valid() bool {
 	switch e {
-	case Division:
+	case PnlLineKindSection:
 		return true
-	case SubItem:
+	case PnlLineKindTotal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PnlLineChangeKind.
+const (
+	PnlLineChangeKindSection PnlLineChangeKind = "section"
+	PnlLineChangeKindTotal   PnlLineChangeKind = "total"
+)
+
+// Valid indicates whether the value is a known member of the PnlLineChangeKind enum.
+func (e PnlLineChangeKind) Valid() bool {
+	switch e {
+	case PnlLineChangeKindSection:
+		return true
+	case PnlLineChangeKindTotal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PnlLineChangeStatus.
+const (
+	Added   PnlLineChangeStatus = "added"
+	Removed PnlLineChangeStatus = "removed"
+	Same    PnlLineChangeStatus = "same"
+)
+
+// Valid indicates whether the value is a known member of the PnlLineChangeStatus enum.
+func (e PnlLineChangeStatus) Valid() bool {
+	switch e {
+	case Added:
+		return true
+	case Removed:
+		return true
+	case Same:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PnlStructureItemStatus.
+const (
+	PnlStructureItemStatusExcluded PnlStructureItemStatus = "excluded"
+	PnlStructureItemStatusSection  PnlStructureItemStatus = "section"
+	PnlStructureItemStatusUnmapped PnlStructureItemStatus = "unmapped"
+)
+
+// Valid indicates whether the value is a known member of the PnlStructureItemStatus enum.
+func (e PnlStructureItemStatus) Valid() bool {
+	switch e {
+	case PnlStructureItemStatusExcluded:
+		return true
+	case PnlStructureItemStatusSection:
+		return true
+	case PnlStructureItemStatusUnmapped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PnlStructureLineKind.
+const (
+	PnlStructureLineKindSection PnlStructureLineKind = "section"
+	PnlStructureLineKindTotal   PnlStructureLineKind = "total"
+)
+
+// Valid indicates whether the value is a known member of the PnlStructureLineKind enum.
+func (e PnlStructureLineKind) Valid() bool {
+	switch e {
+	case PnlStructureLineKindSection:
+		return true
+	case PnlStructureLineKindTotal:
 		return true
 	default:
 		return false
@@ -294,6 +372,18 @@ type PasswordSet struct {
 	Password string `json:"password"`
 }
 
+// PnlAccessChange defines model for PnlAccessChange.
+type PnlAccessChange struct {
+	Closed []string `json:"closed"`
+
+	// Opened Статьи, которые роль начнёт видеть.
+	Opened []string `json:"opened"`
+	Role   Role     `json:"role"`
+}
+
+// PnlDim Разрез раскрытия раздела.
+type PnlDim string
+
 // PnlLine defines model for PnlLine.
 type PnlLine struct {
 	Children *[]PnlNode  `json:"children,omitempty"`
@@ -306,19 +396,36 @@ type PnlLine struct {
 // PnlLineKind defines model for PnlLine.Kind.
 type PnlLineKind string
 
+// PnlLineChange defines model for PnlLineChange.
+type PnlLineChange struct {
+	After []string `json:"after"`
+
+	// Before Суммы по `years`; пустая строка — строки с этой стороны нет.
+	Before []string            `json:"before"`
+	Code   string              `json:"code"`
+	Kind   PnlLineChangeKind   `json:"kind"`
+	Status PnlLineChangeStatus `json:"status"`
+	Title  string              `json:"title"`
+}
+
+// PnlLineChangeKind defines model for PnlLineChange.Kind.
+type PnlLineChangeKind string
+
+// PnlLineChangeStatus defines model for PnlLineChange.Status.
+type PnlLineChangeStatus string
+
 // PnlNode defines model for PnlNode.
 type PnlNode struct {
 	Children *[]PnlNode `json:"children,omitempty"`
-	Dim      PnlNodeDim `json:"dim"`
+
+	// Dim Разрез раскрытия раздела.
+	Dim PnlDim `json:"dim"`
 
 	// Id null — значение не заполнено в листе.
 	Id     *int32  `json:"id,omitempty"`
 	Name   string  `json:"name"`
 	Values []Money `json:"values"`
 }
-
-// PnlNodeDim defines model for PnlNode.Dim.
-type PnlNodeDim string
 
 // PnlReport defines model for PnlReport.
 type PnlReport struct {
@@ -343,6 +450,80 @@ type PnlSettings struct {
 
 	// MaxColumns Потолок колонок одного отчёта.
 	MaxColumns int `json:"max_columns"`
+}
+
+// PnlStructure defines model for PnlStructure.
+type PnlStructure struct {
+	Items []PnlStructureItem `json:"items"`
+
+	// Lines Строки отчёта сверху вниз.
+	Lines []PnlStructureLine `json:"lines"`
+
+	// Locked Номера строк, на которые опираются доступ ролей и дашборд.
+	Locked []string `json:"locked"`
+
+	// Version Отпечаток структуры; вернуть его в правке.
+	Version string `json:"version"`
+}
+
+// PnlStructureDraft defines model for PnlStructureDraft.
+type PnlStructureDraft struct {
+	Items   []PnlStructureItem `json:"items"`
+	Lines   []PnlStructureLine `json:"lines"`
+	Version string             `json:"version"`
+}
+
+// PnlStructureItem defines model for PnlStructureItem.
+type PnlStructureItem struct {
+	Name string `json:"name"`
+
+	// Section Номер раздела.
+	Section *string `json:"section,omitempty"`
+
+	// Status section — входит в раздел `section`, excluded — намеренно вне отчёта, unmapped —
+	// не размечена.
+	Status PnlStructureItemStatus `json:"status"`
+}
+
+// PnlStructureItemStatus section — входит в раздел `section`, excluded — намеренно вне отчёта, unmapped —
+// не размечена.
+type PnlStructureItemStatus string
+
+// PnlStructureLine defines model for PnlStructureLine.
+type PnlStructureLine struct {
+	// Code Example: 5.1
+	Code string `json:"code"`
+
+	// Expand Разрезы раскрытия раздела по порядку; у итога пусто.
+	Expand []PnlDim `json:"expand"`
+
+	// Id Нет — новая строка.
+	Id *int32 `json:"id,omitempty"`
+
+	// Kind section — сумма своих статей, total — сумма всех разделов выше.
+	Kind  PnlStructureLineKind `json:"kind"`
+	Title string               `json:"title"`
+}
+
+// PnlStructureLineKind section — сумма своих статей, total — сумма всех разделов выше.
+type PnlStructureLineKind string
+
+// PnlStructurePreview defines model for PnlStructurePreview.
+type PnlStructurePreview struct {
+	// Access Роли, у которых изменится набор видимых статей.
+	Access []PnlAccessChange `json:"access"`
+
+	// HasFigures false — цифр нет, у администратора нет роли с отчётом или данные не загружены.
+	HasFigures bool `json:"has_figures"`
+
+	// Limited Строки только до границы доступа администратора, ниже цифры тоже могут измениться.
+	Limited       bool            `json:"limited"`
+	Lines         []PnlLineChange `json:"lines"`
+	UnmappedAfter []Money         `json:"unmapped_after"`
+
+	// UnmappedBefore Суммы неразмеченных статей по `years`.
+	UnmappedBefore []Money `json:"unmapped_before"`
+	Years          []int   `json:"years"`
 }
 
 // PnlUnmapped defines model for PnlUnmapped.
@@ -629,6 +810,12 @@ type ListTransactionsParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// UpdatePnlStructureJSONRequestBody defines body for UpdatePnlStructure for application/json ContentType.
+type UpdatePnlStructureJSONRequestBody = PnlStructureDraft
+
+// PreviewPnlStructureJSONRequestBody defines body for PreviewPnlStructure for application/json ContentType.
+type PreviewPnlStructureJSONRequestBody = PnlStructureDraft
+
 // UpdateSettingsJSONRequestBody defines body for UpdateSettings for application/json ContentType.
 type UpdateSettingsJSONRequestBody = SettingsPatch
 
@@ -652,6 +839,15 @@ type ServerInterface interface {
 	// ListDivisions Подразделения — для выбора у руководителя отдела
 	// (GET /api/admin/divisions)
 	ListDivisions(c fiber.Ctx) error
+	// GetPnlStructure Структура ОПиУ и разметка статей (только администратор)
+	// (GET /api/admin/pnl-structure)
+	GetPnlStructure(c fiber.Ctx) error
+	// UpdatePnlStructure Заменить структуру ОПиУ целиком (только администратор)
+	// (PUT /api/admin/pnl-structure)
+	UpdatePnlStructure(c fiber.Ctx) error
+	// PreviewPnlStructure Что изменит правка структуры (только администратор)
+	// (POST /api/admin/pnl-structure/preview)
+	PreviewPnlStructure(c fiber.Ctx) error
 	// GetSettings Настройки (только администратор)
 	// (GET /api/admin/settings)
 	GetSettings(c fiber.Ctx) error
@@ -719,6 +915,60 @@ func (siw *ServerInterfaceWrapper) ListDivisions(c fiber.Ctx) error {
 
 	handler := func(c fiber.Ctx) error {
 		return siw.Handler.ListDivisions(c)
+	}
+
+	for i := len(siw.HandlerMiddlewares) - 1; i >= 0; i-- {
+		m := siw.HandlerMiddlewares[i]
+		next := handler
+		handler = func(c fiber.Ctx) error {
+			return m(c, next)
+		}
+	}
+
+	return handler(c)
+}
+
+// GetPnlStructure operation middleware
+func (siw *ServerInterfaceWrapper) GetPnlStructure(c fiber.Ctx) error {
+
+	handler := func(c fiber.Ctx) error {
+		return siw.Handler.GetPnlStructure(c)
+	}
+
+	for i := len(siw.HandlerMiddlewares) - 1; i >= 0; i-- {
+		m := siw.HandlerMiddlewares[i]
+		next := handler
+		handler = func(c fiber.Ctx) error {
+			return m(c, next)
+		}
+	}
+
+	return handler(c)
+}
+
+// UpdatePnlStructure operation middleware
+func (siw *ServerInterfaceWrapper) UpdatePnlStructure(c fiber.Ctx) error {
+
+	handler := func(c fiber.Ctx) error {
+		return siw.Handler.UpdatePnlStructure(c)
+	}
+
+	for i := len(siw.HandlerMiddlewares) - 1; i >= 0; i-- {
+		m := siw.HandlerMiddlewares[i]
+		next := handler
+		handler = func(c fiber.Ctx) error {
+			return m(c, next)
+		}
+	}
+
+	return handler(c)
+}
+
+// PreviewPnlStructure operation middleware
+func (siw *ServerInterfaceWrapper) PreviewPnlStructure(c fiber.Ctx) error {
+
+	handler := func(c fiber.Ctx) error {
+		return siw.Handler.PreviewPnlStructure(c)
 	}
 
 	for i := len(siw.HandlerMiddlewares) - 1; i >= 0; i-- {
@@ -1266,6 +1516,12 @@ func RegisterHandlersWithOptions(router fiber.Router, si ServerInterface, option
 
 	router.Get(options.BaseURL+"/api/admin/divisions", wrapper.ListDivisions)
 
+	router.Get(options.BaseURL+"/api/admin/pnl-structure", wrapper.GetPnlStructure)
+
+	router.Put(options.BaseURL+"/api/admin/pnl-structure", wrapper.UpdatePnlStructure)
+
+	router.Post(options.BaseURL+"/api/admin/pnl-structure/preview", wrapper.PreviewPnlStructure)
+
 	router.Get(options.BaseURL+"/api/admin/settings", wrapper.GetSettings)
 
 	router.Patch(options.BaseURL+"/api/admin/settings", wrapper.UpdateSettings)
@@ -1318,6 +1574,146 @@ type ListDivisions403JSONResponse struct{ ForbiddenJSONResponse }
 func (response ListDivisions403JSONResponse) VisitListDivisionsResponse(ctx fiber.Ctx) error {
 	ctx.Response().Header.Set("Content-Type", "application/json")
 	ctx.Status(403)
+
+	return ctx.JSON(&response)
+}
+
+type GetPnlStructureRequestObject struct {
+}
+
+type GetPnlStructureResponseObject interface {
+	VisitGetPnlStructureResponse(ctx fiber.Ctx) error
+}
+
+type GetPnlStructure200JSONResponse PnlStructure
+
+func (response GetPnlStructure200JSONResponse) VisitGetPnlStructureResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(200)
+
+	return ctx.JSON(&response)
+}
+
+type GetPnlStructure401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetPnlStructure401JSONResponse) VisitGetPnlStructureResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(401)
+
+	return ctx.JSON(&response)
+}
+
+type GetPnlStructure403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetPnlStructure403JSONResponse) VisitGetPnlStructureResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(403)
+
+	return ctx.JSON(&response)
+}
+
+type UpdatePnlStructureRequestObject struct {
+	Body *UpdatePnlStructureJSONRequestBody
+}
+
+type UpdatePnlStructureResponseObject interface {
+	VisitUpdatePnlStructureResponse(ctx fiber.Ctx) error
+}
+
+type UpdatePnlStructure200JSONResponse PnlStructure
+
+func (response UpdatePnlStructure200JSONResponse) VisitUpdatePnlStructureResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(200)
+
+	return ctx.JSON(&response)
+}
+
+type UpdatePnlStructure400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdatePnlStructure400JSONResponse) VisitUpdatePnlStructureResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(400)
+
+	return ctx.JSON(&response)
+}
+
+type UpdatePnlStructure401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdatePnlStructure401JSONResponse) VisitUpdatePnlStructureResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(401)
+
+	return ctx.JSON(&response)
+}
+
+type UpdatePnlStructure403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdatePnlStructure403JSONResponse) VisitUpdatePnlStructureResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(403)
+
+	return ctx.JSON(&response)
+}
+
+type UpdatePnlStructure409JSONResponse Error
+
+func (response UpdatePnlStructure409JSONResponse) VisitUpdatePnlStructureResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(409)
+
+	return ctx.JSON(&response)
+}
+
+type PreviewPnlStructureRequestObject struct {
+	Body *PreviewPnlStructureJSONRequestBody
+}
+
+type PreviewPnlStructureResponseObject interface {
+	VisitPreviewPnlStructureResponse(ctx fiber.Ctx) error
+}
+
+type PreviewPnlStructure200JSONResponse PnlStructurePreview
+
+func (response PreviewPnlStructure200JSONResponse) VisitPreviewPnlStructureResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(200)
+
+	return ctx.JSON(&response)
+}
+
+type PreviewPnlStructure400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PreviewPnlStructure400JSONResponse) VisitPreviewPnlStructureResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(400)
+
+	return ctx.JSON(&response)
+}
+
+type PreviewPnlStructure401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PreviewPnlStructure401JSONResponse) VisitPreviewPnlStructureResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(401)
+
+	return ctx.JSON(&response)
+}
+
+type PreviewPnlStructure403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PreviewPnlStructure403JSONResponse) VisitPreviewPnlStructureResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(403)
+
+	return ctx.JSON(&response)
+}
+
+type PreviewPnlStructure409JSONResponse Error
+
+func (response PreviewPnlStructure409JSONResponse) VisitPreviewPnlStructureResponse(ctx fiber.Ctx) error {
+	ctx.Response().Header.Set("Content-Type", "application/json")
+	ctx.Status(409)
 
 	return ctx.JSON(&response)
 }
@@ -2043,6 +2439,15 @@ type StrictServerInterface interface {
 	// ListDivisions Подразделения — для выбора у руководителя отдела
 	// (GET /api/admin/divisions)
 	ListDivisions(ctx context.Context, request ListDivisionsRequestObject) (ListDivisionsResponseObject, error)
+	// GetPnlStructure Структура ОПиУ и разметка статей (только администратор)
+	// (GET /api/admin/pnl-structure)
+	GetPnlStructure(ctx context.Context, request GetPnlStructureRequestObject) (GetPnlStructureResponseObject, error)
+	// UpdatePnlStructure Заменить структуру ОПиУ целиком (только администратор)
+	// (PUT /api/admin/pnl-structure)
+	UpdatePnlStructure(ctx context.Context, request UpdatePnlStructureRequestObject) (UpdatePnlStructureResponseObject, error)
+	// PreviewPnlStructure Что изменит правка структуры (только администратор)
+	// (POST /api/admin/pnl-structure/preview)
+	PreviewPnlStructure(ctx context.Context, request PreviewPnlStructureRequestObject) (PreviewPnlStructureResponseObject, error)
 	// GetSettings Настройки (только администратор)
 	// (GET /api/admin/settings)
 	GetSettings(ctx context.Context, request GetSettingsRequestObject) (GetSettingsResponseObject, error)
@@ -2126,6 +2531,93 @@ func (sh *strictHandler) ListDivisions(ctx fiber.Ctx) error {
 		return err
 	} else if validResponse, ok := response.(ListDivisionsResponseObject); ok {
 		if err := validResponse.VisitListDivisionsResponse(ctx); err != nil {
+			return err
+		}
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetPnlStructure operation middleware
+func (sh *strictHandler) GetPnlStructure(ctx fiber.Ctx) error {
+	var request GetPnlStructureRequestObject
+
+	handler := func(ctx fiber.Ctx, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPnlStructure(ctx.Context(), request.(GetPnlStructureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPnlStructure")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetPnlStructureResponseObject); ok {
+		if err := validResponse.VisitGetPnlStructureResponse(ctx); err != nil {
+			return err
+		}
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// UpdatePnlStructure operation middleware
+func (sh *strictHandler) UpdatePnlStructure(ctx fiber.Ctx) error {
+	var request UpdatePnlStructureRequestObject
+
+	var body UpdatePnlStructureJSONRequestBody
+	if err := ctx.Bind().Body(&body); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	request.Body = &body
+
+	handler := func(ctx fiber.Ctx, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdatePnlStructure(ctx.Context(), request.(UpdatePnlStructureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdatePnlStructure")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(UpdatePnlStructureResponseObject); ok {
+		if err := validResponse.VisitUpdatePnlStructureResponse(ctx); err != nil {
+			return err
+		}
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// PreviewPnlStructure operation middleware
+func (sh *strictHandler) PreviewPnlStructure(ctx fiber.Ctx) error {
+	var request PreviewPnlStructureRequestObject
+
+	var body PreviewPnlStructureJSONRequestBody
+	if err := ctx.Bind().Body(&body); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	request.Body = &body
+
+	handler := func(ctx fiber.Ctx, request interface{}) (interface{}, error) {
+		return sh.ssi.PreviewPnlStructure(ctx.Context(), request.(PreviewPnlStructureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewPnlStructure")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(PreviewPnlStructureResponseObject); ok {
+		if err := validResponse.VisitPreviewPnlStructureResponse(ctx); err != nil {
 			return err
 		}
 	} else if response != nil {

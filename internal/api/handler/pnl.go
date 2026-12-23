@@ -143,7 +143,7 @@ func nodes(in []pnl.Node) *[]oas.PnlNode {
 	out := make([]oas.PnlNode, len(in))
 	for i, n := range in {
 		out[i] = oas.PnlNode{
-			Dim:      oas.PnlNodeDim(n.Dim),
+			Dim:      oas.PnlDim(n.Dim),
 			Name:     n.Name,
 			Values:   values(n.Values),
 			Children: nodes(n.Children),

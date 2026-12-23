@@ -21,6 +21,7 @@ import (
 	"investudy_bot/internal/model"
 	"investudy_bot/internal/report"
 	"investudy_bot/internal/settings"
+	"investudy_bot/internal/structure"
 	"investudy_bot/internal/users"
 )
 
@@ -38,6 +39,7 @@ type Handler struct {
 	users     *users.Service
 	reports   *report.Service
 	settings  *settings.Service
+	structure *structure.Service
 	divisions Divisions
 	// secure — флаг Secure у cookie. Выключается только для локального
 	// запуска по http: браузер не вернёт Secure-cookie по открытому каналу.
@@ -47,8 +49,11 @@ type Handler struct {
 
 var _ oas.StrictServerInterface = (*Handler)(nil)
 
-func New(a *auth.Service, t *auth.Tokens, u *users.Service, r *report.Service, s *settings.Service, d Divisions, secureCookie bool) *Handler {
-	return &Handler{auth: a, tokens: t, users: u, reports: r, settings: s, divisions: d, secure: secureCookie, now: time.Now}
+func New(
+	a *auth.Service, t *auth.Tokens, u *users.Service, r *report.Service, s *settings.Service, st *structure.Service,
+	d Divisions, secureCookie bool,
+) *Handler {
+	return &Handler{auth: a, tokens: t, users: u, reports: r, settings: s, structure: st, divisions: d, secure: secureCookie, now: time.Now}
 }
 
 // Client — сведения о запросе, нужные обработчикам помимо тела: адрес для

@@ -2,8 +2,12 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"investudy_bot/internal/lib/period"
 	"investudy_bot/internal/pnl"
@@ -11,34 +15,24 @@ import (
 
 // PnlStructure читает строки ОПиУ и разметку статей.
 func (r *Reader) PnlStructure(ctx context.Context) (pnl.Structure, error) {
-	const linesQuery = `SELECT id, code, title, kind, sort, expand FROM pnl_lines ORDER BY sort`
+	return readStructure(ctx, r.db)
+}
 
-	rows, err := r.db.Query(ctx, linesQuery)
-	if err != nil {
-		return pnl.Structure{}, fmt.Errorf("read pnl lines: %w", err)
+// readStructure — строки и разметка одним запросом, а не двумя: у каждого запроса свой
+// снимок базы, и правка между ними дала бы отчёту старые строки с новой разметкой.
+func readStructure(ctx context.Context, q Querier) (pnl.Structure, error) {
+	const query = `
+		SELECT (SELECT coalesce(json_agg(l ORDER BY l.sort), '[]') FROM pnl_lines l),
+		       (SELECT coalesce(json_object_agg(m.item_name, m.line_id), '{}') FROM pnl_item_map m)`
+
+	var lines, items []byte
+	if err := q.QueryRow(ctx, query).Scan(&lines, &items); err != nil {
+		return pnl.Structure{}, fmt.Errorf("read pnl structure: %w", err)
 	}
-	defer rows.Close()
 
 	var s pnl.Structure
-	for rows.Next() {
-		var (
-			l      pnl.Line
-			kind   string
-			expand []string
-		)
-		if err = rows.Scan(&l.ID, &l.Code, &l.Title, &kind, &l.Sort, &expand); err != nil {
-			return pnl.Structure{}, fmt.Errorf("scan pnl line: %w", err)
-		}
-
-		l.Kind = pnl.Kind(kind)
-		for _, d := range expand {
-			l.Expand = append(l.Expand, pnl.Dim(d))
-		}
-
-		s.Lines = append(s.Lines, l)
-	}
-	if err = rows.Err(); err != nil {
-		return pnl.Structure{}, fmt.Errorf("read pnl lines: %w", err)
+	if err := errors.Join(json.Unmarshal(lines, &s.Lines), json.Unmarshal(items, &s.Items)); err != nil {
+		return pnl.Structure{}, fmt.Errorf("parse pnl structure: %w", err)
 	}
 
 	// Пустая структура — не «отчёт из одних неразмеченных», а ненакатанная
@@ -47,31 +41,84 @@ func (r *Reader) PnlStructure(ctx context.Context) (pnl.Structure, error) {
 		return pnl.Structure{}, fmt.Errorf("структура ОПиУ пуста: накатите миграции (migrator -typeTask up)")
 	}
 
-	const mapQuery = `SELECT item_name, line_id FROM pnl_item_map`
+	return s, nil
+}
 
-	rows, err = r.db.Query(ctx, mapQuery)
-	if err != nil {
-		return pnl.Structure{}, fmt.Errorf("read pnl item map: %w", err)
-	}
-	defer rows.Close()
-
-	s.Items = map[string]*int32{}
-	for rows.Next() {
-		var (
-			name string
-			line *int32
-		)
-		if err = rows.Scan(&name, &line); err != nil {
-			return pnl.Structure{}, fmt.Errorf("scan pnl item map: %w", err)
+// UpdatePnlStructure заменяет структуру на ту, что вернёт change. Другие правки ждут: change
+// видит последнюю сохранённую структуру. Отчёты не ждут и до COMMIT видят прежнюю.
+//
+// Строки с id > 0 остаются собой, остальные заводятся: id из change — временный.
+func (u *Users) UpdatePnlStructure(ctx context.Context, change func(current pnl.Structure) (pnl.Structure, error)) error {
+	return u.inTx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `LOCK TABLE pnl_lines IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+			return fmt.Errorf("lock pnl structure: %w", err)
 		}
 
-		s.Items[name] = line
-	}
-	if err = rows.Err(); err != nil {
-		return pnl.Structure{}, fmt.Errorf("read pnl item map: %w", err)
+		current, err := readStructure(ctx, tx)
+		if err != nil {
+			return err
+		}
+
+		next, err := change(current)
+		if err != nil {
+			return err
+		}
+
+		return writeStructure(ctx, tx, next)
+	})
+}
+
+func writeStructure(ctx context.Context, tx pgx.Tx, s pnl.Structure) error {
+	keep := []int32{}
+	for _, l := range s.Lines {
+		if l.ID > 0 {
+			keep = append(keep, l.ID)
+		}
 	}
 
-	return s, nil
+	batch := &pgx.Batch{}
+	batch.Queue(`DELETE FROM pnl_item_map`)
+	batch.Queue(`DELETE FROM pnl_lines WHERE id <> ALL($1)`, keep)
+	// Номер и порядок уникальны, и обмен ими между строками споткнулся бы на полпути.
+	batch.Queue(`UPDATE pnl_lines SET code = '~' || id, sort = -id`)
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return fmt.Errorf("clear pnl structure: %w", err)
+	}
+
+	ids := make(map[int32]int32, len(s.Lines))
+	for _, l := range s.Lines {
+		expand := make([]string, len(l.Expand))
+		for i, d := range l.Expand {
+			expand[i] = string(d)
+		}
+
+		query, args := `INSERT INTO pnl_lines (code, title, kind, sort, expand) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+			[]any{l.Code, l.Title, string(l.Kind), l.Sort, expand}
+		if l.ID > 0 {
+			query, args = `UPDATE pnl_lines SET code = $1, title = $2, kind = $3, sort = $4, expand = $5 WHERE id = $6 RETURNING id`,
+				append(args, l.ID)
+		}
+
+		var id int32
+		if err := tx.QueryRow(ctx, query, args...).Scan(&id); err != nil {
+			return fmt.Errorf("write pnl line %s: %w", l.Code, err)
+		}
+		ids[l.ID] = id
+	}
+
+	for name, line := range s.Items {
+		var id *int32
+		if line != nil {
+			v := ids[*line]
+			id = &v
+		}
+
+		if _, err := tx.Exec(ctx, `INSERT INTO pnl_item_map (item_name, line_id) VALUES ($1, $2)`, name, id); err != nil {
+			return fmt.Errorf("write pnl item %q: %w", name, err)
+		}
+	}
+
+	return nil
 }
 
 // PnlFacts читает агрегаты ОПиУ по колонкам внутри одной версии среза.

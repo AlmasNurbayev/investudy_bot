@@ -36,6 +36,23 @@ var lastLine = map[Role]string{
 	CFO:          "",
 }
 
+// Boundary — роль с границей и её последняя видимая строка.
+type Boundary struct {
+	Role     Role
+	LastLine string
+}
+
+// Boundaries — роли, видящие не весь отчёт, от самой узкой. По ним правка структуры
+// узнаёт, какие строки трогать нельзя и у кого изменится доступ.
+func Boundaries() []Boundary {
+	out := []Boundary{}
+	for _, r := range []Role{DivisionHead, COO, CCO} {
+		out = append(out, Boundary{Role: r, LastLine: lastLine[r]})
+	}
+
+	return out
+}
+
 // Valid — роль из списка. Таблица users роль не проверяет (в базе нет
 // логики), поэтому проверка при сохранении — здесь же, рядом со списком.
 func Valid(r Role) bool {
