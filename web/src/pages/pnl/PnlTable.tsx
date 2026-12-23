@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
-import type { PnlLine, PnlNode, PnlReport } from '@/api'
+import type { PnlLine, PnlNode, PnlReport, Ref } from '@/api'
 import { formatMoney, formatMoneyShort, isZero } from '@/money'
 import type { TransactionQuery } from '@/pages/transactions/queries'
 import { Button } from '@/ui/Button'
@@ -23,14 +23,19 @@ interface Row {
 
 type Filter = Pick<TransactionQuery, 'line' | 'item' | 'division' | 'sub_item'>
 
-export function PnlTable({ report, columns, today, loading, onColumnsChange }: {
+export function PnlTable({ division, report, columns, today, loading, onColumnsChange }: {
+  /** Отчёт одного подразделения: строки раскрыты сразу, проводки ячеек — только его. */
+  division?: Ref
   report: PnlReport
   columns: Columns
   today: string
   loading: boolean
   onColumnsChange: (keys: string[]) => void
 }) {
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  // Строки, которые читатель переключил сам; остальные — как принято у страницы.
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set())
+  const startOpen = division !== undefined
+  const isRowOpen = (id: string) => toggled.has(id) !== startOpen
   const [cell, setCell] = useState<Cell | null>(null)
 
   // Свежие периоды справа: если все не влезли, видны должны быть они. Смена одной колонки
@@ -44,12 +49,12 @@ export function PnlTable({ report, columns, today, loading, onColumnsChange }: {
     wrap.current.scrollLeft = wrap.current.scrollWidth
   }, [shape])
 
-  const lines = report.lines.map((line) => ({ line, row: lineRow(line) }))
+  const lines = report.lines.map((line) => ({ line, row: lineRow(line, division) }))
   const expandable = lines.flatMap(({ row }) => expandableIds(row))
-  const allOpen = expandable.length > 0 && expandable.every((id) => open.has(id))
+  const allOpen = expandable.length > 0 && expandable.every(isRowOpen)
 
   const toggle = (id: string) =>
-    setOpen((prev) => {
+    setToggled((prev) => {
       const next = new Set(prev)
       if (!next.delete(id)) next.add(id)
       return next
@@ -69,7 +74,7 @@ export function PnlTable({ report, columns, today, loading, onColumnsChange }: {
     })
 
   const renderRows = (row: Row, level: number, code?: string, total?: boolean): ReactNode[] => {
-    const isOpen = open.has(row.id)
+    const isOpen = isRowOpen(row.id)
     return [
       <tr key={row.id} className={`pnl-row pnl-row--${level}${total ? ' pnl-row--total' : ''}`}>
         <th scope="row">
@@ -101,7 +106,7 @@ export function PnlTable({ report, columns, today, loading, onColumnsChange }: {
           <tr>
             <th scope="col">
               {expandable.length > 0 && (
-                <Button size="sm" onPress={() => setOpen(new Set(allOpen ? [] : expandable))}>
+                <Button size="sm" onPress={() => setToggled(new Set(allOpen === startOpen ? expandable : []))}>
                   {allOpen ? 'Свернуть всё' : 'Раскрыть всё'}
                 </Button>
               )}
@@ -127,7 +132,7 @@ export function PnlTable({ report, columns, today, loading, onColumnsChange }: {
                 <th scope="row">
                   <span className="pnl-name">{u.item || noItem}</span>
                 </th>
-                {cells({ path: [u.item || noItem], filter: { item: u.item_ids }, values: u.values })}
+                {cells({ ...inDivision(division, u.item || noItem, { item: u.item_ids }), values: u.values })}
               </tr>
             ))}
           </tbody>
@@ -215,8 +220,13 @@ const noItem = 'Проводки без статьи'
 
 const unnamed: Record<PnlNode['dim'], string> = { division: 'Без подразделения', sub_item: 'Без подстатьи' }
 
-function lineRow(line: PnlLine): Row {
-  const row: Row = { id: line.code, name: line.title, path: [line.title], filter: { line: line.code }, values: line.values, children: [] }
+/** В отчёте подразделения оно входит и в отбор проводок, и в заголовок их окна. */
+function inDivision(division: Ref | undefined, name: string, filter: Filter): Pick<Row, 'path' | 'filter'> {
+  return division ? { path: [division.name, name], filter: { ...filter, division: [division.id] } } : { path: [name], filter }
+}
+
+function lineRow(line: PnlLine, division?: Ref): Row {
+  const row: Row = { id: line.code, name: line.title, ...inDivision(division, line.title, { line: line.code }), values: line.values, children: [] }
   return { ...row, children: childRows(row, line.children) }
 }
 

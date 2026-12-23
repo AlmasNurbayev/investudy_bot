@@ -129,6 +129,16 @@ paths:
             type: array
             items:
               type: string
+        - name: division
+          in: query
+          description: |
+            Отчёт одного подразделения (id из `/api/dictionaries`): строки по валовую прибыль
+            включительно, разделы раскрыты сразу до подстатей, в ответе есть `expenses`.
+            Недоступное роли подразделение даёт нулевые суммы.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
         - name: snapshot
           in: query
           description: Версия среза; по умолчанию — рабочая (новейшая непустая).
@@ -1458,6 +1468,59 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PnlUnmapped'
+        expenses:
+          description: Только с отбором `division`.
+          allOf:
+            - $ref: '#/components/schemas/PnlExpenses'
+
+    PnlExpense:
+      type: object
+      required: [name, values]
+      properties:
+        id:
+          description: Нет — подстатья не заполнена в листе.
+          type: integer
+          format: int32
+          nullable: true
+        name:
+          type: string
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/Money'
+
+    PnlExpenses:
+      description: |
+        Расходы подразделения по подстатьям, одна подстатья — одна сумма по всем разделам.
+        Знак обратный отчёту: расход — плюс, минус — вернули больше, чем потратили.
+      type: object
+      required: [lines, total, largest, others]
+      properties:
+        lines:
+          description: Коды вошедших разделов.
+          type: array
+          items:
+            type: string
+        total:
+          type: array
+          items:
+            $ref: '#/components/schemas/Money'
+        largest:
+          description: Крупнейшие подстатьи по сумме всех колонок, от большей к меньшей, не больше шести.
+          type: array
+          items:
+            $ref: '#/components/schemas/PnlExpense'
+        others:
+          description: Остальные подстатьи одной суммой.
+          type: object
+          required: [count, values]
+          properties:
+            count:
+              type: integer
+            values:
+              type: array
+              items:
+                $ref: '#/components/schemas/Money'
 
     User:
       type: object
@@ -1556,7 +1619,7 @@ components:
           items:
             $ref: '#/components/schemas/PnlStructureItem'
         locked:
-          description: Номера строк, на которые опираются доступ ролей и дашборд.
+          description: Номера строк, на которые опираются доступ ролей, дашборд и расходы отчёта подразделения.
           type: array
           items:
             type: string

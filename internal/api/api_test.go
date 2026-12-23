@@ -1359,7 +1359,7 @@ func TestPnlStructureEdit(t *testing.T) {
 		t.Fatalf("структура: %+v", s)
 	}
 
-	// Раздел 7.5 удалён, 5.1 и 5.2 меняются номерами и местами, новая статья — в новом разделе
+	// Раздел 7.4 удалён, 5.2 и 5.3 меняются номерами и местами, новая статья — в новом разделе
 	// перед чистой прибылью.
 	d := oas.PnlStructureDraft{Version: s.Version}
 	for _, it := range s.Items {
@@ -1367,31 +1367,31 @@ func TestPnlStructureEdit(t *testing.T) {
 		case it.Name == "новая статья":
 			section := "5.4"
 			it.Status, it.Section = oas.PnlStructureItemStatusSection, &section
-		case it.Section != nil && *it.Section == "7.5":
+		case it.Section != nil && *it.Section == "7.4":
 			continue
-		case it.Section != nil && *it.Section == "5.1":
-			section := "5.2"
-			it.Section = &section
 		case it.Section != nil && *it.Section == "5.2":
-			section := "5.1"
+			section := "5.3"
+			it.Section = &section
+		case it.Section != nil && *it.Section == "5.3":
+			section := "5.2"
 			it.Section = &section
 		}
 		d.Items = append(d.Items, it)
 	}
 	for _, l := range s.Lines {
 		switch l.Code {
-		case "7.5":
+		case "7.4":
 			continue
-		case "5.1":
-			l.Code = "5.2"
 		case "5.2":
-			l.Code = "5.1"
+			l.Code = "5.3"
+		case "5.3":
+			l.Code = "5.2"
 		case "6":
 			d.Lines = append(d.Lines, oas.PnlStructureLine{Code: "5.4", Title: "Новый раздел", Kind: oas.PnlStructureLineKindSection, Expand: []oas.PnlDim{"division"}})
 		}
 		d.Lines = append(d.Lines, l)
 	}
-	d.Lines[7], d.Lines[8] = d.Lines[8], d.Lines[7]
+	d.Lines[8], d.Lines[9] = d.Lines[9], d.Lines[8]
 
 	if _, err := e.pool.Exec(context.Background(), `UPDATE data SET period = date_trunc('year', now())`); err != nil {
 		t.Fatal(err)
@@ -1416,7 +1416,7 @@ func TestPnlStructureEdit(t *testing.T) {
 		t.Fatalf("сохранение: %d %s", resp.StatusCode, read(resp))
 	}
 	saved := decode[oas.PnlStructure](t, resp)
-	if len(saved.Lines) != 17 || saved.Lines[7].Code != "5.1" || *saved.Lines[7].Id != *s.Lines[8].Id || saved.Version == s.Version {
+	if len(saved.Lines) != 17 || saved.Lines[8].Code != "5.2" || *saved.Lines[8].Id != *s.Lines[9].Id || saved.Version == s.Version {
 		t.Errorf("сохранено: %+v", saved.Lines)
 	}
 
@@ -1482,6 +1482,83 @@ func TestTransactionsExport(t *testing.T) {
 	} {
 		if resp := get("cfo", query); resp.StatusCode != status {
 			t.Errorf("%s: %d, ждали %d", query, resp.StatusCode, status)
+		}
+	}
+}
+
+// Отчёт подразделения: своя прибыль, раскрытие сразу до подстатей, каждая сумма
+// сходится с проводками; руководителю чужое подразделение — нули, а не цифры.
+func TestPnlByDivision(t *testing.T) {
+	e := setup(t)
+	e.user("cfo", access.CFO, 0, false)
+	e.user("coo", access.COO, 0, false)
+	e.user("head", access.DivisionHead, e.sales, false)
+
+	var vi, office int64
+	if err := e.pool.QueryRow(context.Background(), `
+		SELECT (SELECT id FROM divisions WHERE name = 'ВИ'), (SELECT id FROM divisions WHERE name = 'руководство')`).Scan(&vi, &office); err != nil {
+		t.Fatal(err)
+	}
+
+	get := func(login string, division int64) oas.PnlReport {
+		t.Helper()
+
+		resp := e.do(http.MethodGet, "/api/pnl?cols=2026-03&division="+itoa(division), e.login(login), nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d %s", login, resp.StatusCode, read(resp))
+		}
+
+		return decode[oas.PnlReport](t, resp)
+	}
+
+	for _, c := range []struct {
+		login            string
+		division         int64
+		last, lines, all string
+	}{
+		{"cfo", vi, "500.00", "1.3", "200.00"},
+		// Все проводки руководства — ниже валовой прибыли.
+		{"cfo", office, "0.00", "1.3", "0.00"},
+		{"coo", vi, "500.00", "1.3", "200.00"},
+		{"head", e.sales, "700.00", "1.3", "300.00"},
+		{"head", vi, "0.00", "1.3", "0.00"},
+	} {
+		r := get(c.login, c.division)
+		if got := codes(r); got != "1.1,1.2,1.3,1" {
+			t.Errorf("%s: строки %s, ждали по валовую прибыль", c.login, got)
+		}
+		if got := r.Lines[len(r.Lines)-1].Values[0]; got != c.last {
+			t.Errorf("%s, подразделение %d: последняя строка %s, ждали %s", c.login, c.division, got, c.last)
+		}
+		if r.Expenses == nil || strings.Join(r.Expenses.Lines, ",") != c.lines || r.Expenses.Total[0] != c.all {
+			t.Errorf("%s, подразделение %d: расходы %+v", c.login, c.division, r.Expenses)
+		}
+
+		cookie := e.login(c.login)
+		for _, l := range r.Lines {
+			if l.Children == nil {
+				continue
+			}
+			for _, n := range *l.Children {
+				var id int64
+				if n.Id != nil {
+					id = int64(*n.Id)
+				}
+
+				page := e.transactions(cookie, march+"&line="+l.Code+"&division="+itoa(c.division)+"&sub_item="+itoa(id))
+				if n.Dim != oas.PnlDimSubItem || n.Children != nil || page.Total.SumDash != n.Values[0] {
+					t.Errorf("%s, %s → %s: %+v, проводок на %s", c.login, l.Code, n.Name, n, page.Total.SumDash)
+				}
+			}
+		}
+	}
+
+	if r := e.pnl(e.login("cfo")); r.Expenses != nil {
+		t.Error("расходы в отчёте по компании")
+	}
+	for _, id := range []string{"0", "-1", "x"} {
+		if code := e.do(http.MethodGet, "/api/pnl?division="+id, e.login("cfo"), nil).StatusCode; code != http.StatusBadRequest {
+			t.Errorf("division=%s: %d, ждали 400", id, code)
 		}
 	}
 }

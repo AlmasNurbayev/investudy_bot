@@ -745,6 +745,33 @@ export interface components {
             incomplete: boolean;
             /** @description Только администратору, учредителю и финдиру. */
             unmapped?: components["schemas"]["PnlUnmapped"][];
+            /** @description Только с отбором `division`. */
+            expenses?: components["schemas"]["PnlExpenses"];
+        };
+        PnlExpense: {
+            /**
+             * Format: int32
+             * @description Нет — подстатья не заполнена в листе.
+             */
+            id?: number | null;
+            name: string;
+            values: components["schemas"]["Money"][];
+        };
+        /**
+         * @description Расходы подразделения по подстатьям, одна подстатья — одна сумма по всем разделам.
+         *     Знак обратный отчёту: расход — плюс, минус — вернули больше, чем потратили.
+         */
+        PnlExpenses: {
+            /** @description Коды вошедших разделов. */
+            lines: string[];
+            total: components["schemas"]["Money"][];
+            /** @description Крупнейшие подстатьи по сумме всех колонок, от большей к меньшей, не больше шести. */
+            largest: components["schemas"]["PnlExpense"][];
+            /** @description Остальные подстатьи одной суммой. */
+            others: {
+                count: number;
+                values: components["schemas"]["Money"][];
+            };
         };
         User: {
             /** Format: int64 */
@@ -791,7 +818,7 @@ export interface components {
             /** @description Строки отчёта сверху вниз. */
             lines: components["schemas"]["PnlStructureLine"][];
             items: components["schemas"]["PnlStructureItem"][];
-            /** @description Номера строк, на которые опираются доступ ролей и дашборд. */
+            /** @description Номера строк, на которые опираются доступ ролей, дашборд и расходы отчёта подразделения. */
             locked: string[];
         };
         PnlStructureDraft: {
@@ -1064,6 +1091,12 @@ export interface operations {
                  *     (по умолчанию 6), включая текущий.
                  */
                 cols?: string[];
+                /**
+                 * @description Отчёт одного подразделения (id из `/api/dictionaries`): строки по валовую прибыль
+                 *     включительно, разделы раскрыты сразу до подстатей, в ответе есть `expenses`.
+                 *     Недоступное роли подразделение даёт нулевые суммы.
+                 */
+                division?: number;
                 /** @description Версия среза; по умолчанию — рабочая (новейшая непустая). */
                 snapshot?: number;
             };

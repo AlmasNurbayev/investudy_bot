@@ -187,7 +187,9 @@ func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time
 	}
 
 	// Тем же движком, что и отчёт: цифры дашборда и ОПиУ обязаны сходиться.
-	rep, err := pnl.Build(revenueByDivision(structure), len(ranges), facts, "")
+	byDivision := expand(structure, pnl.ByDivision, func(l pnl.Line) bool { return slices.Contains(revenueLines(), l.Code) })
+
+	rep, err := pnl.Build(byDivision, len(ranges), facts, "")
 	if err != nil {
 		return Dashboard{}, err
 	}
@@ -236,19 +238,6 @@ func (s *Service) Dashboard(ctx context.Context, snapshotID int64, now time.Time
 	}
 
 	return out, nil
-}
-
-// revenueByDivision раскрывает строки выручки по подразделениям. Раскрытие из
-// структуры не годится: его правят в админке под отчёт, а не под диаграмму.
-func revenueByDivision(s pnl.Structure) pnl.Structure {
-	s.Lines = slices.Clone(s.Lines)
-	for i := range s.Lines {
-		if slices.Contains(revenueLines(), s.Lines[i].Code) {
-			s.Lines[i].Expand = []pnl.Dim{pnl.ByDivision}
-		}
-	}
-
-	return s
 }
 
 // monthRevenue собирает выручку колонки col из раскрытых строк отчёта.

@@ -527,6 +527,31 @@ type PnlAccessChange struct {
 // PnlDim Разрез раскрытия раздела.
 type PnlDim string
 
+// PnlExpense defines model for PnlExpense.
+type PnlExpense struct {
+	// Id Нет — подстатья не заполнена в листе.
+	Id     *int32  `json:"id,omitempty"`
+	Name   string  `json:"name"`
+	Values []Money `json:"values"`
+}
+
+// PnlExpenses Расходы подразделения по подстатьям, одна подстатья — одна сумма по всем разделам.
+// Знак обратный отчёту: расход — плюс, минус — вернули больше, чем потратили.
+type PnlExpenses struct {
+	// Largest Крупнейшие подстатьи по сумме всех колонок, от большей к меньшей, не больше шести.
+	Largest []PnlExpense `json:"largest"`
+
+	// Lines Коды вошедших разделов.
+	Lines []string `json:"lines"`
+
+	// Others Остальные подстатьи одной суммой.
+	Others struct {
+		Count  int     `json:"count"`
+		Values []Money `json:"values"`
+	} `json:"others"`
+	Total []Money `json:"total"`
+}
+
 // PnlLine defines model for PnlLine.
 type PnlLine struct {
 	Children *[]PnlNode  `json:"children,omitempty"`
@@ -574,6 +599,9 @@ type PnlNode struct {
 type PnlReport struct {
 	Columns []Column `json:"columns"`
 
+	// Expenses Только с отбором `division`.
+	Expenses *PnlExpenses `json:"expenses,omitempty"`
+
 	// Incomplete Есть неразмеченные статьи — отчёт неполон.
 	Incomplete bool      `json:"incomplete"`
 	Lines      []PnlLine `json:"lines"`
@@ -602,7 +630,7 @@ type PnlStructure struct {
 	// Lines Строки отчёта сверху вниз.
 	Lines []PnlStructureLine `json:"lines"`
 
-	// Locked Номера строк, на которые опираются доступ ролей и дашборд.
+	// Locked Номера строк, на которые опираются доступ ролей, дашборд и расходы отчёта подразделения.
 	Locked []string `json:"locked"`
 
 	// Version Отпечаток структуры; вернуть его в правке.
@@ -934,6 +962,11 @@ type GetPnlParams struct {
 	// Не больше `max_columns` из ответа (по умолчанию 12). Без колонок — последние `default_months` месяцев
 	// (по умолчанию 6), включая текущий.
 	Cols *[]string `form:"cols,omitempty" json:"cols,omitempty"`
+
+	// Division Отчёт одного подразделения (id из `/api/dictionaries`): строки по валовую прибыль
+	// включительно, разделы раскрыты сразу до подстатей, в ответе есть `expenses`.
+	// Недоступное роли подразделение даёт нулевые суммы.
+	Division *int32 `form:"division,omitempty" json:"division,omitempty"`
 
 	// Snapshot Версия среза; по умолчанию — рабочая (новейшая непустая).
 	Snapshot *int64 `form:"snapshot,omitempty" json:"snapshot,omitempty"`
@@ -1535,6 +1568,13 @@ func (siw *ServerInterfaceWrapper) GetPnl(c fiber.Ctx) error {
 	err = runtime.BindQueryParameterWithOptions("form", false, false, "cols", query, &params.Cols, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter cols: %w", err).Error())
+	}
+
+	// ------------- Optional query parameter "division" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "division", query, &params.Division, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Errorf("Invalid format for parameter division: %w", err).Error())
 	}
 
 	// ------------- Optional query parameter "snapshot" -------------

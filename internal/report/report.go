@@ -210,6 +210,8 @@ type PnL struct {
 	Stale   bool
 	Columns []period.Column
 	Report  pnl.Report
+	// Expenses — только в отчёте по выбранному подразделению.
+	Expenses *Expenses
 }
 
 // Comparison — отчёт по двум структурам за одни и те же годы.
@@ -250,14 +252,16 @@ func (s *Service) ComparePnl(
 	return out, err
 }
 
-// PnL считает ОПиУ по колонкам. snapshotID = 0 — рабочая версия.
+// PnL считает ОПиУ по колонкам. snapshotID = 0 — рабочая версия. divisionID — отчёт
+// одного подразделения: до валовой прибыли, разделы раскрыты сразу до подстатей;
+// 0 — вся видимая компания.
 //
 // Граница строк и подразделение берутся только из политики: обработчик
 // не может «забыть» её применить, потому что других входов здесь нет.
 // Неразмеченные статьи отдаются всегда — показывать ли их суммы, решает
 // политика (ShowUnmapped) на выходе, а флаг неполноты нужен всем.
 func (s *Service) PnL(
-	ctx context.Context, policy access.Policy, snapshotID int64, cols []period.Column,
+	ctx context.Context, policy access.Policy, snapshotID int64, cols []period.Column, divisionID int32,
 ) (PnL, error) {
 	current, stale, err := s.resolve(ctx, snapshotID)
 	if err != nil {
@@ -274,9 +278,15 @@ func (s *Service) PnL(
 		ranges[i] = c.Range
 	}
 
-	facts, err := s.reader.PnlFacts(ctx, current.ID, ranges, policy.DivisionID)
-	if err != nil {
-		return PnL{}, err
+	if divisionID != 0 {
+		structure = expand(structure, pnl.BySubItem, func(l pnl.Line) bool { return l.Kind == pnl.Section })
+	}
+
+	var facts []pnl.Fact
+	if division, visible := policy.Division(divisionID); visible {
+		if facts, err = s.reader.PnlFacts(ctx, current.ID, ranges, division); err != nil {
+			return PnL{}, err
+		}
 	}
 
 	rep, err := pnl.Build(structure, len(cols), facts, policy.LastLine)
@@ -284,12 +294,15 @@ func (s *Service) PnL(
 		return PnL{}, err
 	}
 
-	return PnL{
-		Snapshot: current,
-		Stale:    stale,
-		Columns:  cols,
-		Report:   rep,
-	}, nil
+	out := PnL{Snapshot: current, Stale: stale, Columns: cols, Report: rep}
+	if divisionID != 0 {
+		rep.Lines = divisionLines(rep.Lines)
+		out.Report = rep
+		e := expenses(rep, len(cols))
+		out.Expenses = &e
+	}
+
+	return out, nil
 }
 
 // resolve выбирает версию среза: snapshotID = 0 — рабочая, иначе заданная.

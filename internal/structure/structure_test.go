@@ -111,7 +111,7 @@ func TestGet(t *testing.T) {
 	if !reflect.DeepEqual(v.Items, want) {
 		t.Errorf("статьи %+v, ждали %+v", v.Items, want)
 	}
-	if got := strings.Join(v.Locked, " "); got != "1 1.1 1.2 4 6" {
+	if got := strings.Join(v.Locked, " "); got != "1 1.1 1.2 1.3 4 6" {
 		t.Errorf("защищены %s", got)
 	}
 }

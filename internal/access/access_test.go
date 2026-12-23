@@ -53,3 +53,17 @@ func TestForRejects(t *testing.T) {
 		t.Errorf("руководитель без подразделения: %v", err)
 	}
 }
+
+// Выбор подразделения сужает видимое, но не расширяет.
+func TestPolicyDivision(t *testing.T) {
+	for _, c := range []struct {
+		own, chosen, want int32
+		ok                bool
+	}{
+		{0, 0, 0, true}, {0, 5, 5, true}, {7, 0, 7, true}, {7, 7, 7, true}, {7, 5, 7, false},
+	} {
+		if got, ok := (Policy{DivisionID: c.own}).Division(c.chosen); got != c.want || ok != c.ok {
+			t.Errorf("своё %d, выбрано %d: %d %v", c.own, c.chosen, got, ok)
+		}
+	}
+}

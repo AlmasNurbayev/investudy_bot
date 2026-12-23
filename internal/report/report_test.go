@@ -3,6 +3,7 @@ package report
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -256,7 +257,7 @@ func TestPnLAppliesPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := New(reader).PnL(context.Background(), access.Policy{LastLine: "1", DivisionID: 7}, 0, cols)
+	got, err := New(reader).PnL(context.Background(), access.Policy{LastLine: "1", DivisionID: 7}, 0, cols, 0)
 	if err != nil {
 		t.Fatalf("PnL: %v", err)
 	}
@@ -280,7 +281,7 @@ func TestPnLExplicitSnapshot(t *testing.T) {
 	svc := New(reader)
 	cols := period.DefaultColumns(now(), period.DefaultMonths)
 
-	got, err := svc.PnL(context.Background(), access.Policy{}, 141, cols)
+	got, err := svc.PnL(context.Background(), access.Policy{}, 141, cols, 0)
 	if err != nil {
 		t.Fatalf("PnL: %v", err)
 	}
@@ -289,7 +290,7 @@ func TestPnLExplicitSnapshot(t *testing.T) {
 	}
 
 	for _, id := range []int64{142, 999} {
-		if _, err = svc.PnL(context.Background(), access.Policy{}, id, cols); !errors.Is(err, ErrSnapshotNotFound) {
+		if _, err = svc.PnL(context.Background(), access.Policy{}, id, cols, 0); !errors.Is(err, ErrSnapshotNotFound) {
 			t.Errorf("срез %d: %v, ждали ErrSnapshotNotFound", id, err)
 		}
 	}
@@ -649,4 +650,78 @@ func (r *pagesStub) Transactions(
 	}
 
 	return r.txs[from:min(from+limit, len(r.txs))], nil
+}
+
+// Отчёт подразделения: разделы раскрыты до подстатей, расходы сложены по
+// подстатьям всех разделов, чужое подразделение руководителю — пустое.
+func TestPnLByDivision(t *testing.T) {
+	line := func(id int32, code string, kind pnl.Kind) pnl.Line {
+		return pnl.Line{ID: id, Code: code, Title: code, Kind: kind, Sort: int(id)}
+	}
+	one, two, four := int32(1), int32(2), int32(4)
+	reader := &readerStub{
+		snapshots: []model.Snapshot{snap(142, 70000)},
+		structure: &pnl.Structure{
+			Lines: []pnl.Line{line(1, "1.1", pnl.Section), line(2, "1.3", pnl.Section), line(3, "1", pnl.Total), line(4, "2", pnl.Section), line(5, "4", pnl.Total)},
+			Items: map[string]*int32{"доходы": &one, "произв. расходы": &two, "админ. расходы": &four},
+		},
+	}
+	fact := func(col int, item string, sub int32, name, sum string) {
+		reader.facts = append(reader.facts, pnl.Fact{Col: col, Item: item, SubItem: pnl.Ref{ID: sub, Name: name}, Sum: num(t, sum)})
+	}
+	fact(0, "доходы", 50, "курсы", "1000.00")
+	// Раздел ниже валовой прибыли и возврат, который больше расхода месяца.
+	fact(0, "произв. расходы", 1, "зарплата", "-100.10")
+	fact(0, "админ. расходы", 1, "зарплата", "-200.20")
+	fact(1, "произв. расходы", 1, "зарплата", "5.00")
+	for i := range int32(7) {
+		fact(1, "произв. расходы", 10+i, fmt.Sprintf("п%d", i), fmt.Sprintf("-%d.00", 10+i))
+	}
+	fact(1, "произв. расходы", 30, "ноль", "0.00")
+
+	cols := period.DefaultColumns(now(), 2)
+
+	got, err := New(reader).PnL(context.Background(), access.Policy{}, 0, cols, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reader.gotDivision != 5 {
+		t.Errorf("запрос по подразделению %d", reader.gotDivision)
+	}
+	if c := got.Report.Lines[0].Children; len(c) != 1 || c[0].Dim != pnl.BySubItem || c[0].Name != "курсы" {
+		t.Errorf("раскрытие выручки: %+v", c)
+	}
+
+	if lines := got.Report.Lines; len(lines) != 3 || lines[2].Code != "1" {
+		t.Errorf("отчёт не обрезан на валовой прибыли: %+v", lines)
+	}
+
+	text := func(values []pgtype.Numeric) string {
+		out := ""
+		for _, v := range values {
+			out += money.Decimal(v) + " "
+		}
+
+		return strings.TrimSpace(out)
+	}
+	e := got.Expenses
+	if !slices.Equal(e.Lines, []string{"1.3"}) || text(e.Total) != "100.10 86.00" {
+		t.Errorf("разделы %v, всего %s", e.Lines, text(e.Total))
+	}
+	if len(e.Largest) != 6 || e.Largest[0].Name != "зарплата" || text(e.Largest[0].Values) != "100.10 -5.00" || e.Largest[1].Name != "п6" {
+		t.Errorf("крупнейшие: %+v", e.Largest)
+	}
+	// 10 + 11: нулевая подстатья в остальных не числится.
+	if e.OthersCount != 2 || text(e.Others) != "0.00 21.00" {
+		t.Errorf("остальные: %d на %s", e.OthersCount, text(e.Others))
+	}
+
+	other, err := New(reader).PnL(context.Background(), access.Policy{DivisionID: 7}, 0, cols, 5)
+	if err != nil || text(other.Report.Lines[0].Values) != "0.00 0.00" || other.Expenses.OthersCount+len(other.Expenses.Largest) != 0 {
+		t.Errorf("чужое подразделение: %+v %v", other, err)
+	}
+
+	if all, err := New(reader).PnL(context.Background(), access.Policy{}, 0, cols, 0); err != nil || all.Expenses != nil {
+		t.Errorf("расходы без подразделения: %+v %v", all.Expenses, err)
+	}
 }

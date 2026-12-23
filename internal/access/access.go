@@ -85,6 +85,17 @@ type Policy struct {
 	AllData bool
 }
 
+// Division — подразделение, по которому читать данные, если читатель выбрал id
+// (0 — без выбора). false — id ему не виден: выбор границу не расширяет, и ответ
+// должен быть пустым.
+func (p Policy) Division(id int32) (int32, bool) {
+	if p.DivisionID == 0 {
+		return id, true
+	}
+
+	return p.DivisionID, id == 0 || id == p.DivisionID
+}
+
 // ErrNoDivision — руководитель отдела без подразделения.
 var ErrNoDivision = errors.New("руководителю отдела не назначено подразделение")
 

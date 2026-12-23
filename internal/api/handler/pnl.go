@@ -73,7 +73,13 @@ func (h *Handler) GetPnl(ctx context.Context, req oas.GetPnlRequestObject) (oas.
 		snapshotID = *req.Params.Snapshot
 	}
 
-	res, err := h.reports.PnL(ctx, pol, snapshotID, cols)
+	// 0 внутри значит «все»: пропустить его — отдать под видом одного подразделения компанию.
+	divisionID := deref(req.Params.Division)
+	if req.Params.Division != nil && divisionID < 1 {
+		return badRequest("division — id подразделения из справочника"), nil
+	}
+
+	res, err := h.reports.PnL(ctx, pol, snapshotID, cols, divisionID)
 	if msg, ok := noSnapshot(err); ok {
 		return oas.GetPnl404JSONResponse{NotFoundJSONResponse: msg}, nil
 	}
@@ -130,6 +136,24 @@ func pnlReport(res report.PnL, showUnmapped bool, maxColumns int) oas.GetPnl200J
 		}
 
 		out.Unmapped = &unmapped
+	}
+
+	if res.Expenses != nil {
+		out.Expenses = pnlExpenses(*res.Expenses)
+	}
+
+	return out
+}
+
+func pnlExpenses(e report.Expenses) *oas.PnlExpenses {
+	out := &oas.PnlExpenses{Lines: append([]string{}, e.Lines...), Total: values(e.Total), Largest: make([]oas.PnlExpense, len(e.Largest))}
+	out.Others.Count, out.Others.Values = e.OthersCount, values(e.Others)
+
+	for i, x := range e.Largest {
+		out.Largest[i] = oas.PnlExpense{Name: x.Name, Values: values(x.Values)}
+		if x.ID != 0 {
+			out.Largest[i].Id = &x.ID
+		}
 	}
 
 	return out

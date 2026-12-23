@@ -78,7 +78,7 @@ type View struct {
 	Lines   []pnl.Line
 	// Items — справочник и размеченные заранее статьи, проводок по которым ещё нет.
 	Items []Item
-	// Locked — номера строк, на которые опираются доступ и дашборд.
+	// Locked — номера строк, на которые опираются доступ, дашборд и страница «Подразделение».
 	Locked []string
 }
 
@@ -272,7 +272,7 @@ func apply(current pnl.Structure, d Draft) (pnl.Structure, error) {
 	// Защищён именно тот раздел, а не номер: иначе «1» можно было бы отдать другой строке.
 	for _, l := range current.Lines {
 		if slices.Contains(locked(), l.Code) && byCode[l.Code].ID != l.ID {
-			fail("Строку %s «%s» нельзя удалить или сменить ей номер: на неё опираются доступ ролей или дашборд", l.Code, l.Title)
+			fail("Строку %s «%s» нельзя удалить или сменить ей номер: на неё опираются доступ ролей, дашборд или страница «Подразделение»", l.Code, l.Title)
 		}
 	}
 
@@ -311,9 +311,10 @@ func apply(current pnl.Structure, d Draft) (pnl.Structure, error) {
 	return out, nil
 }
 
-// locked — номера строк, которые знает код: границы ролей и ряды дашборда.
+// locked — номера строк, которые знает код: границы ролей, ряды дашборда и расходы
+// диаграммы подразделения.
 func locked() []string {
-	codes := report.DashboardLines()
+	codes := append(report.DashboardLines(), report.ExpenseLines()...)
 	for _, b := range access.Boundaries() {
 		codes = append(codes, b.LastLine)
 	}

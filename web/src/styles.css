@@ -161,7 +161,11 @@ code {
   max-height: 80vh;
 }
 
-.pnl-wrap[aria-busy='true'] {
+.pnl-chart {
+  margin-bottom: var(--inv-space-lg);
+}
+
+:is(.pnl-wrap, .pnl-chart)[aria-busy='true'] {
   opacity: 0.6;
 }
 
@@ -409,6 +413,19 @@ code {
   }
 }
 
+/* Шесть цветов, различимых в любой паре, в том числе при дальтонизме: подразделения на
+   круговой диаграмме, подстатьи на столбчатой. Последний — всем, кому цвета не хватило. */
+.dash,
+.pnl-chart {
+  --dash-division-0: #2a78d6;
+  --dash-division-1: #1baf7a;
+  --dash-division-2: #eda100;
+  --dash-division-3: #008300;
+  --dash-division-4: #4a3aa7;
+  --dash-division-5: #e34948;
+  --dash-division-6: #8a94a6;
+}
+
 /* Дашборд: выручка во всю ширину, прибыли рядом. Цвет закреплён за годом: 0 — текущий,
    1 — прошлый, 2 — позапрошлый; проверены на различимость, в том числе при дальтонизме. */
 .dash {
@@ -416,14 +433,6 @@ code {
   --dash-year-1: #8a94a6;
   --dash-year-2: #9c5a1a;
   --dash-year-open: color-mix(in srgb, var(--dash-year-0) 45%, var(--inv-color-surface));
-  /* Подразделения на круговой диаграмме; 6 — всем, кому цвета не хватило. */
-  --dash-division-0: #2a78d6;
-  --dash-division-1: #1baf7a;
-  --dash-division-2: #eda100;
-  --dash-division-3: #008300;
-  --dash-division-4: #4a3aa7;
-  --dash-division-5: #e34948;
-  --dash-division-6: var(--dash-year-1);
 
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -482,6 +491,10 @@ code {
   margin-right: var(--inv-space-sm);
   border-radius: 2px;
   background: var(--dash-year-0);
+}
+
+.pnl-chart .dash-legend {
+  margin-bottom: var(--inv-space-sm);
 }
 
 .dash-key--1::before {

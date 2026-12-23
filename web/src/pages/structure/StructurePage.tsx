@@ -44,7 +44,7 @@ function Editor({ saved }: { saved: PnlStructure }) {
       <Card title="Структура ОПиУ">
         <p className="ui-muted">
           Строки месячного, квартального и годового отчёта и статьи, из которых они складываются. Правка меняет отчёт у всех, поэтому сначала посмотрите,
-          что изменится. На строки {saved.locked.join(', ')} опираются доступ ролей и дашборд: удалить их и сменить им номер нельзя.
+          что изменится. На строки {saved.locked.join(', ')} опираются доступ ролей, дашборд и страница «Подразделение»: удалить их и сменить им номер нельзя.
         </p>
         <LinesTable draft={draft} locked={locked} onChange={change} />
         <AddLine draft={draft} onChange={change} />
@@ -144,7 +144,7 @@ function LineRow({ line, items, locked, first, last, onEdit, onMove, onRemove }:
     <tr className={total ? 'structure-total' : undefined}>
       <td>
         {locked ? (
-          <span className="structure-code" title="Номер не меняется: на строку опираются доступ ролей или дашборд">
+          <span className="structure-code" title="Номер не меняется: на строку опираются доступ ролей, дашборд или страница «Подразделение»">
             {line.code}
           </span>
         ) : (

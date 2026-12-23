@@ -146,13 +146,18 @@ func Add(a, b pgtype.Numeric) pgtype.Numeric {
 	return Sum([]pgtype.Numeric{a, b})
 }
 
-// Cmp сравнивает две суммы точно: -1, 0 или 1. NULL считается нулём.
-func Cmp(a, b pgtype.Numeric) int {
-	if b.Valid && b.Int != nil {
-		b.Int = new(big.Int).Neg(b.Int)
+// Neg меняет знак. NULL остаётся NULL.
+func Neg(n pgtype.Numeric) pgtype.Numeric {
+	if n.Int != nil {
+		n.Int = new(big.Int).Neg(n.Int)
 	}
 
-	return Add(a, b).Int.Sign()
+	return n
+}
+
+// Cmp сравнивает две суммы точно: -1, 0 или 1. NULL считается нулём.
+func Cmp(a, b pgtype.Numeric) int {
+	return Add(a, Neg(b)).Int.Sign()
 }
 
 func pow10(n int32) *big.Int {
